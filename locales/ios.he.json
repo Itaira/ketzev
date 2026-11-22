@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "קצב",
+    "NSLocationWhenInUseUsageDescription": "קצב משתמשת במיקום שלך בזמן ריצה כדי למדוד מרחק וקצב ולשרטט את המסלול. המעקב נמשך גם כשהמסך נעול, עד לסיום הריצה.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "קצב משתמשת במיקום ברקע רק בזמן שריצה מוקלטת, כדי שהמרחק והקצב ימשיכו להימדד כשהמסך נעול.",
+    "NSCalendarsFullAccessUsageDescription": "קצב מוסיפה את האימונים המתוכננים ליומן שבחרת, ומעדכנת או מסירה אותם כשהתוכנית משתנה.",
+    "NSCalendarsUsageDescription": "קצב מוסיפה את האימונים המתוכננים ליומן שבחרת, ומעדכנת או מסירה אותם כשהתוכנית משתנה."
+  }
+}
