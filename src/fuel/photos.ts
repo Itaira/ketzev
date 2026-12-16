@@ -1,0 +1,36 @@
+/**
+ * Recipe photos bundled with the app, keyed by recipe id.
+ * Generated from assets/recipes; sources and licences are in docs/recipe-photos.md.
+ */
+export const RECIPE_PHOTOS: Record<string, number> = {
+  'bf-egg-veg-sandwich': require('@/assets/recipes/bf-egg-veg-sandwich.jpg'),
+  'bf-hummus-toast-tomato': require('@/assets/recipes/bf-hummus-toast-tomato.jpg'),
+  'bf-light-israeli': require('@/assets/recipes/bf-light-israeli.jpg'),
+  'bf-oatmeal-milk-banana': require('@/assets/recipes/bf-oatmeal-milk-banana.jpg'),
+  'bf-overnight-oats-soy': require('@/assets/recipes/bf-overnight-oats-soy.jpg'),
+  'bf-yogurt-fruit-walnuts': require('@/assets/recipes/bf-yogurt-fruit-walnuts.jpg'),
+  'pre-banana-honey-toast': require('@/assets/recipes/pre-banana-honey-toast.jpg'),
+  'pre-dates-banana': require('@/assets/recipes/pre-dates-banana.jpg'),
+  'pre-honey-cinnamon-rice': require('@/assets/recipes/pre-honey-cinnamon-rice.jpg'),
+  'pre-pita-silan': require('@/assets/recipes/pre-pita-silan.jpg'),
+  'pre-ricecakes-jam': require('@/assets/recipes/pre-ricecakes-jam.jpg'),
+  'pre-yogurt-banana-honey': require('@/assets/recipes/pre-yogurt-banana-honey.jpg'),
+  'quick-banana-berry-smoothie': require('@/assets/recipes/quick-banana-berry-smoothie.jpg'),
+  'quick-chocolate-milk-banana': require('@/assets/recipes/quick-chocolate-milk-banana.jpg'),
+  'quick-cottage-toast': require('@/assets/recipes/quick-cottage-toast.jpg'),
+  'quick-hummus-veg-pita': require('@/assets/recipes/quick-hummus-veg-pita.jpg'),
+  'quick-scrambled-eggs-toast': require('@/assets/recipes/quick-scrambled-eggs-toast.jpg'),
+  'quick-tuna-cucumber-pita': require('@/assets/recipes/quick-tuna-cucumber-pita.jpg'),
+  'rec-chicken-rice-salad': require('@/assets/recipes/rec-chicken-rice-salad.jpg'),
+  'rec-lentils-rice-onions': require('@/assets/recipes/rec-lentils-rice-onions.jpg'),
+  'rec-shakshuka-pita': require('@/assets/recipes/rec-shakshuka-pita.jpg'),
+  'rec-sweet-potato-cottage': require('@/assets/recipes/rec-sweet-potato-cottage.jpg'),
+  'rec-tofu-rice-noodles': require('@/assets/recipes/rec-tofu-rice-noodles.jpg'),
+  'rec-tuna-pasta-tomato': require('@/assets/recipes/rec-tuna-pasta-tomato.jpg'),
+  'rest-chickpea-veg-salad': require('@/assets/recipes/rest-chickpea-veg-salad.jpg'),
+  'rest-quinoa-roasted-bowl': require('@/assets/recipes/rest-quinoa-roasted-bowl.jpg'),
+  'rest-red-lentil-soup': require('@/assets/recipes/rest-red-lentil-soup.jpg'),
+  'rest-sabich-bowl': require('@/assets/recipes/rest-sabich-bowl.jpg'),
+  'rest-salmon-potatoes-greens': require('@/assets/recipes/rest-salmon-potatoes-greens.jpg'),
+  'rest-tray-chicken-veg': require('@/assets/recipes/rest-tray-chicken-veg.jpg'),
+};

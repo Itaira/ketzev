@@ -1,73 +1,149 @@
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useWindowDimensions, View } from 'react-native';
+import Animated, { Extrapolation, FadeInDown, interpolate, useAnimatedRef, useAnimatedStyle, useReducedMotion, useScrollOffset } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Block, Button, Divider, Header, IconButton, Label, Row, Screen, StartButton } from '@/design/components';
-import { Figure, Txt, useTheme } from '@/design/theme';
-import { motion, space, type as typeScale } from '@/design/tokens';
 import { describeAction } from '@/coach';
-import type { Lang, PlanChange, PlanState, ScheduledSession, ScheduledWeek } from '@/domain/types';
+import { Block, Button, Row } from '@/design/components';
+import { GlassCard, GlassChip, GlassCircle, GlassPill, MapBackdrop, Press, useBackdrop } from '@/design/glass';
+import { RollingNumber } from '@/design/gfx/RollingNumber';
+import { Figure, Txt, useTheme } from '@/design/theme';
+import { ease, overMap, space, zoneColor } from '@/design/tokens';
+import type { Lang, PlanChange, PlanState, ScheduledSession } from '@/domain/types';
 import { estimateMinutes, fuelFor } from '@/fuel';
-import { cap, describeSession, fmtDate, fmtDayMonth, fmtDuration, fmtGoal, fmtKm, fmtPaceRange, fmtWeekday, makeT, type StringKey, type T } from '@/i18n';
+import { cap, describeSession, fmtDate, fmtDayMonth, fmtDuration, fmtGoal, fmtKm, fmtPaceRange, fmtWeekday, ltr, makeT, parseDate, type StringKey, type T } from '@/i18n';
 import { addDays, currentZones } from '@/plan';
 import { beginRun } from '@/services/begin-run';
 import { daysBetween, useToday, type TodayView } from '@/state/selectors';
 import { actions, useApp } from '@/state/store';
+import { planSkyline, weekSummary } from '@/stats';
 
-export default function PlanScreen() {
+/** Fades up a few points, one after another down the page. No overshoot. */
+function Rise({ index, children }: { index: number; children: React.ReactNode }) {
+  const reduce = useReducedMotion();
+  return <Animated.View entering={reduce ? undefined : FadeInDown.delay(index * ease.stagger).duration(ease.enter)}>{children}</Animated.View>;
+}
+
+export default function TodayScreen() {
   const { c, lang } = useTheme();
   const t = makeT(lang);
   const view = useToday();
-  const canUndo = useApp((s) => (s.plan?.history.length ?? 0) > 0);
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const backdrop = useBackdrop();
   const last = useApp((s) => s.plan?.history[s.plan.history.length - 1] ?? null);
   const pain = useApp((s) => s.plan?.pain ?? null);
+  const reduce = useReducedMotion();
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const offset = useScrollOffset(scrollRef);
+  const mapHeight = Math.round(Math.min(640, height * 0.7));
 
-  if (!view) return <Screen>{null}</Screen>;
-  const { week } = view;
-  const totalWeeks = view.projection.totalWeeks;
+  // The map sinks at half speed as the page scrolls; pulled down, it stretches.
+  const mapStyle = useAnimatedStyle(() => {
+    if (reduce) return {};
+    const y = offset.get();
+    return {
+      transform: [
+        { translateY: interpolate(y, [-300, 0, mapHeight], [-150, 0, mapHeight * 0.5], Extrapolation.CLAMP) },
+        { scale: interpolate(y, [-300, 0], [1.3, 1], Extrapolation.CLAMP) },
+      ],
+    };
+  });
+  // Tonight's card falls back and shrinks a little, so the cards below glide up and stack over it.
+  const stackStyle = useAnimatedStyle(() => {
+    if (reduce) return {};
+    const y = offset.get();
+    return {
+      transform: [
+        { translateY: interpolate(y, [0, 420], [0, 210], Extrapolation.CLAMP) },
+        { scale: interpolate(y, [0, 420], [1, 0.9], Extrapolation.CLAMP) },
+      ],
+    };
+  });
+
+  if (!view) return <View style={{ flex: 1, backgroundColor: c.background }} />;
+  const week = view.week;
   const phaseKey = `phase${week?.template.phase ?? 1}` as StringKey;
-  const title = week
-    ? `${t('weekOf', { n: week.index + 1, total: totalWeeks })} · ${t(phaseKey)}`
-    : t('nextSession');
 
   return (
-    <Screen>
-      <Header
-        title={title}
-        right={<IconButton icon="gearshape" label={t('settings')} onPress={() => router.push('/settings')} color={c.muted} />}
-      />
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <StatusBar style="light" />
+      <Animated.ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}>
+        <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: mapHeight }, mapStyle]}>
+          <MapBackdrop height={mapHeight} route={backdrop.route} center={backdrop.center} />
+        </Animated.View>
 
-      {pain?.stopped ? (
-        <Block style={{ marginBottom: space.md, gap: space.md }}>
-          <Txt>{t('painStopped')}</Txt>
-          <Button label={t('painResume')} onPress={() => actions.resumeAfterPain()} />
-        </Block>
-      ) : pain?.active ? (
-        <Block style={{ marginBottom: space.md }}>
-          <Txt muted>{t('painActive')}</Txt>
-        </Block>
-      ) : null}
+        <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: 20, gap: 12 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <GlassChip>
+              <Txt variant="label" color={overMap.text} style={{ fontWeight: '600' }}>
+                {week ? `${t('weekN', { n: week.index + 1 })} · ${t(phaseKey)}` : t('appName')}
+              </Txt>
+            </GlassChip>
+            <GlassCircle icon="gearshape" label={t('settings')} onPress={() => router.push('/settings')} onMap />
+          </Row>
 
-      <TodayBlock view={view} t={t} />
+          <Animated.View style={stackStyle}>
+            <Rise index={1}>
+              <SessionCard view={view} t={t} />
+            </Rise>
+          </Animated.View>
 
-      {view.optional ? <OptionalRow session={view.optional} t={t} /> : null}
+          {pain?.stopped ? (
+            <Block style={{ gap: space.md }}>
+              <Txt>{t('painStopped')}</Txt>
+              <Button label={t('painResume')} onPress={() => actions.resumeAfterPain()} />
+            </Block>
+          ) : pain?.active ? (
+            <Block>
+              <Txt muted>{t('painActive')}</Txt>
+            </Block>
+          ) : null}
 
-      {week ? <WeekStrip week={week} today={view.today} /> : null}
+          <Rise index={2}>
+            <WeekCard view={view} t={t} lang={lang} />
+          </Rise>
 
-      <GoalLine view={view} t={t} />
+          {last ? (
+            <Rise index={3}>
+              <Block style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+                <SymbolView name="arrow.triangle.swap" size={18} tintColor={c.muted} />
+                <Txt variant="label" muted style={{ flex: 1 }}>
+                  {changeText(last, view.plan, lang, t)}
+                </Txt>
+                <Button label={t('undo')} onPress={() => actions.undoPlanChange()} />
+              </Block>
+            </Rise>
+          ) : null}
 
-      {canUndo && last ? (
-        <Row style={{ marginTop: space.lg, justifyContent: 'space-between' }}>
-          <Txt variant="label" muted style={{ flex: 1 }}>
-            {changeText(last, view.plan, lang, t)}
-          </Txt>
-          <Button label={t('undo')} onPress={() => actions.undoPlanChange()} />
-        </Row>
-      ) : null}
+          <Rise index={4}>
+            <GoalCard view={view} t={t} lang={lang} />
+          </Rise>
 
-      <Button label={t('wholePlan')} icon="list.bullet" onPress={() => router.push('/plan')} style={{ marginTop: space.xl }} />
-    </Screen>
+          <Rise index={5}>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <FuelTile view={view} t={t} />
+              <Press onPress={() => router.push('/coach')} style={{ flex: 1 }}>
+                <Block style={{ flex: 1, paddingVertical: 14 }}>
+                  <Txt variant="label" color={c.signal} style={{ fontWeight: '600' }}>
+                    {t('tabCoach')}
+                  </Txt>
+                  <Txt variant="bodyStrong" style={{ marginTop: 4 }}>
+                    {t('coachAsk')}
+                  </Txt>
+                  <Txt variant="label" muted>
+                    {t('coachAskBody')}
+                  </Txt>
+                </Block>
+              </Press>
+            </View>
+          </Rise>
+        </View>
+      </Animated.ScrollView>
+    </View>
   );
 }
 
@@ -100,210 +176,217 @@ function useCountdown(startTime: string, active: boolean, t: T): string | null {
   return mins >= 60 ? t('inHours', { h: Math.floor(mins / 60), m: mins % 60 }) : t('inMinutes', { m: mins });
 }
 
-function TodayBlock({ view, t }: { view: TodayView; t: T }) {
-  const { c, lang } = useTheme();
+// ───────────────────────── Tonight ─────────────────────────
+
+/** Tonight's run as one quiet glass card over the map, with Start inside it. */
+function SessionCard({ view, t }: { view: TodayView; t: T }) {
+  const { lang } = useTheme();
   const profile = useApp((s) => s.profile);
   const runs = useApp((s) => s.runs);
   const session = view.main && view.main.status === 'planned' ? view.main : null;
   const doneToday = view.main && view.main.status === 'done' ? view.main : null;
   const shown = session ?? view.upcoming;
   const countdown = useCountdown(profile.startTime, !!session, t);
-
-  if (!shown) {
-    return (
-      <Block style={{ minHeight: 280, justifyContent: 'center' }}>
-        <Txt variant="title">{doneToday ? t('done') : t('planComplete')}</Txt>
-      </Block>
-    );
-  }
-
-  const words = describeSession(shown.template, view.zones, t);
-  const minutes = Math.round(estimateMinutes(shown.template, view.zones));
+  const words = shown ? describeSession(shown.template, view.zones, t) : null;
+  const minutes = shown ? Math.round(estimateMinutes(shown.template, view.zones)) : 0;
   const evening = Number(profile.startTime.split(':')[0]) >= 17;
-  const days = daysBetween(view.today, shown.date);
-  const when = session
-    ? `${t(evening ? 'tonight' : 'today')} · ${profile.startTime}${countdown ? ` · ${countdown}` : ''}`
-    : days === 1
-      ? `${t('tomorrow')} · ${fmtDate(shown.date, lang)}`
-      : `${fmtDate(shown.date, lang)} · ${t('inDays', { n: days })}`;
-  const fuel = fuelFor({ today: session, tomorrow: view.tomorrow, profile, zones: view.zones, lang });
+  const days = shown ? daysBetween(view.today, shown.date) : 0;
   const doneRun = doneToday ? runs.find((r) => r.id === doneToday.runId) : null;
 
-  return (
-    <Pressable accessibilityRole="button" onPress={() => router.push(`/session/${shown.id}`)}>
-      <Block style={{ paddingVertical: space.xl, gap: space.md }}>
-        {doneToday ? (
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Label>{`${t('done')} · ${fmtKm(Math.round(((doneRun?.distanceM ?? 0) / 1000) * 10) / 10)} ${t('km')}${doneRun ? ` · ${fmtDuration(doneRun.movingSeconds)}` : ''}`}</Label>
-          </Row>
-        ) : null}
-        <Label color={session ? c.signal : undefined}>{session ? when : `${t('nextSession')} · ${when}`}</Label>
+  const when = !shown
+    ? ''
+    : session
+      ? `${t(evening ? 'tonight' : 'today')} · ${profile.startTime}${countdown ? ` · ${countdown}` : ''}`
+      : days === 1
+        ? `${t('nextSession')} · ${t('tomorrow')}`
+        : `${t('nextSession')} · ${fmtDate(shown.date, lang)}`;
 
-        {shown.template.totalKm > 0 ? (
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm, direction: 'ltr', alignSelf: 'flex-start' }}>
-            <Figure size={typeScale.hero}>{fmtKm(shown.template.totalKm)}</Figure>
-            <Figure size={typeScale.title} weight="medium" color={c.muted}>
+  return (
+    <GlassCard onMap intensity={30} style={{ borderRadius: 30, padding: 18 }}>
+      {doneToday ? (
+        <Row style={{ gap: space.sm, marginBottom: space.sm }}>
+          <SymbolView name="checkmark.circle.fill" size={18} tintColor={overMap.accent} />
+          <Txt variant="label" color={overMap.text}>
+            {`${t('done')} · ${ltr(`${((doneRun?.distanceM ?? 0) / 1000).toFixed(2)} km`)}${doneRun ? ` · ${ltr(fmtDuration(doneRun.movingSeconds))}` : ''}`}
+          </Txt>
+        </Row>
+      ) : null}
+
+      {shown && words ? (
+        <Press onPress={() => router.push(`/session/${shown.id}`)}>
+          <Txt variant="bodyStrong" color={overMap.accent} style={{ fontSize: 15 }}>
+            {when}
+          </Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, direction: 'ltr', alignSelf: 'flex-start', marginTop: 2 }}>
+            <RollingNumber value={fmtKm(shown.template.totalKm)} size={session ? 104 : 80} color={overMap.text} />
+            <Figure size={24} weight="medium" color={overMap.sub}>
               km
             </Figure>
           </View>
-        ) : null}
-
-        <Txt variant="heading">{cap(words.name)}</Txt>
-        <Row style={{ flexWrap: 'wrap', gap: space.sm }}>
-          {words.pace ? (
-            <Figure size={typeScale.heading} weight="medium" color={c.muted}>
-              {fmtPaceRange(words.pace)} /km
-            </Figure>
-          ) : null}
-          {minutes > 0 ? <Txt muted>{`· ${t('about', { m: minutes })}`}</Txt> : null}
-        </Row>
-        {shown.movedFrom ? (
-          <Txt variant="label" muted>
-            {t('movedFrom', { date: fmtDate(shown.movedFrom, lang) })}
-          </Txt>
-        ) : null}
-
-        {session ? (
-          <>
-            <Divider style={{ marginVertical: space.sm }} />
-            <Pressable onPress={() => router.push('/fuel')} accessibilityRole="link">
-              <Txt muted>{fuel.short}</Txt>
-            </Pressable>
-            <View style={{ alignItems: 'center', marginTop: space.lg }}>
-              <StartButton label={t('start')} onPress={() => beginRun(session.id)} />
-            </View>
-          </>
-        ) : null}
-      </Block>
-    </Pressable>
-  );
-}
-
-function OptionalRow({ session, t }: { session: ScheduledSession; t: T }) {
-  return (
-    <Pressable onPress={() => router.push(`/session/${session.id}`)} accessibilityRole="button">
-      <Block style={{ marginTop: space.md, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <View style={{ flex: 1 }}>
-          <Label>{t('optional')}</Label>
-          <Txt variant="bodyStrong">{t('strength')}</Txt>
-        </View>
-        <Txt muted>15 min</Txt>
-      </Block>
-    </Pressable>
-  );
-}
-
-/** Seven days. A filled square is done, an outlined one is planned, a ring is optional. */
-function WeekStrip({ week, today }: { week: ScheduledWeek; today: string }) {
-  const { c, lang } = useTheme();
-  const days = Array.from({ length: 7 }, (_, i) => addDays(week.startDate, i));
-  return (
-    <View style={{ flexDirection: 'row', marginTop: space.xl, justifyContent: 'space-between' }}>
-      {days.map((date) => {
-        const sessions = week.sessions.filter((s) => s.date === date);
-        const main = sessions.find((s) => s.slot !== 'optional');
-        const optional = sessions.find((s) => s.slot === 'optional');
-        const isToday = date === today;
-        const target = main ?? optional;
-        const size = 14;
-        let mark: React.ReactNode = <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: c.hairline }} />;
-        if (main) {
-          const done = main.status === 'done';
-          const off = main.status === 'skipped' || main.status === 'missed';
-          mark = (
-            <View
-              style={{
-                width: size,
-                height: size,
-                borderRadius: 2,
-                backgroundColor: done ? c.text : 'transparent',
-                borderWidth: done ? 0 : 2,
-                borderColor: off ? c.hairline : c.text,
-              }}
-            />
-          );
-        } else if (optional) {
-          mark = (
-            <View
-              style={{
-                width: size,
-                height: size,
-                borderRadius: size / 2,
-                borderWidth: 1.5,
-                borderColor: c.muted,
-                backgroundColor: optional.status === 'done' ? c.muted : 'transparent',
-              }}
-            />
-          );
-        }
-        return (
-          <Pressable
-            key={date}
-            disabled={!target}
-            onPress={() => target && router.push(`/session/${target.id}`)}
-            accessibilityLabel={fmtDate(date, lang)}
-            style={{ alignItems: 'center', gap: space.sm, minWidth: 40, paddingVertical: space.sm }}>
-            <Txt variant="label" color={isToday ? c.text : c.muted}>
-              {fmtWeekday(date, lang)}
+          <Txt variant="bodyStrong" color={overMap.text} style={{ fontSize: 17, marginTop: 2 }}>
+            {cap(words.name)}
+            <Txt color={overMap.sub}>
+              {words.pace ? ` · ${ltr(`${fmtPaceRange(words.pace)} /km`)}` : ''}
+              {!words.pace && minutes > 0 ? ` · ${t('about', { m: minutes })}` : ''}
+              {' ›'}
             </Txt>
-            <View style={{ height: 18, justifyContent: 'center' }}>{mark}</View>
-            <View style={{ width: 16, height: 2, backgroundColor: isToday ? c.signal : 'transparent' }} />
-          </Pressable>
-        );
-      })}
-    </View>
+          </Txt>
+        </Press>
+      ) : (
+        <Txt variant="title" color={overMap.text}>
+          {t('planComplete')}
+        </Txt>
+      )}
+
+      {session ? (
+        <GlassPill label={t('startRun')} onPress={() => beginRun(session.id)} style={{ marginTop: 16 }} />
+      ) : view.optional ? (
+        <Press onPress={() => router.push(`/session/${view.optional!.id}`)} style={{ marginTop: 16 }}>
+          <Row style={{ gap: space.md }}>
+            <SymbolView name="figure.strengthtraining.traditional" size={20} tintColor={overMap.text} />
+            <View style={{ flex: 1 }}>
+              <Txt variant="label" color={overMap.sub}>{`${t('today')} · ${t('optional')}`}</Txt>
+              <Txt variant="bodyStrong" color={overMap.text}>
+                {cap(t('strength'))}
+              </Txt>
+            </View>
+            <SymbolView name="chevron.forward" size={13} tintColor={overMap.sub} />
+          </Row>
+        </Press>
+      ) : null}
+    </GlassCard>
   );
 }
 
-/** The thin goal line: from 2 km, today's level, to 10 km. The marker moves after every run. */
-function GoalLine({ view, t }: { view: TodayView; t: T }) {
-  const { c, lang } = useTheme();
-  const reduce = useReducedMotion();
-  const p = view.projection;
-  const fraction = Math.max(0, Math.min(1, (p.longestKm - 2) / 8));
-  const [width, setWidth] = useState(0);
-  const x = useSharedValue(0);
-  useEffect(() => {
-    const to = fraction * Math.max(0, width - 12);
-    x.set(reduce ? to : withSpring(to, motion.spring));
-  }, [fraction, width, reduce, x]);
-  const marker = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
-  const weeksToTen = p.first10kDate ? Math.max(0, Math.ceil(daysBetween(view.today, p.first10kDate) / 7)) : null;
-  const goalTime = fmtGoal(view.plan.goal.targetSeconds);
-  const trackKey = p.track === 'ahead' ? 'ahead' : p.track === 'behind' ? 'behind' : p.track === 'onTrack' ? 'onTrack' : null;
+// ───────────────────────── This week ─────────────────────────
+
+function WeekCard({ view, t, lang }: { view: TodayView; t: T; lang: Lang }) {
+  const { c } = useTheme();
+  const runs = useApp((s) => s.runs);
+  const week = view.week;
+  if (!week) return null;
+  const sum = weekSummary(week, runs);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(week.startDate, i));
 
   return (
-    <View style={{ marginTop: space.xl, gap: space.sm }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Txt variant="bodyStrong">{t('goalLine', { time: goalTime })}</Txt>
-        {trackKey ? (
+    <Block style={{ paddingTop: 14, paddingBottom: 16 }}>
+      <Press onPress={() => router.push('/plan')}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Txt variant="label" color={c.signal} style={{ fontWeight: '600' }}>
+            {week.template.lighter ? t('lighterWeek') : t('thisWeek')}
+          </Txt>
           <Txt variant="label" muted>
-            {t(trackKey)}
+            {t('runsOfPlanned', { done: sum.sessionsDone, planned: sum.sessionsPlanned, km: fmtKm(sum.plannedKm) })}
+          </Txt>
+        </Row>
+      </Press>
+      <View style={{ flexDirection: 'row', marginTop: 12 }}>
+        {days.map((date) => (
+          <Day key={date} date={date} sessions={week.sessions.filter((s) => s.date === date)} today={view.today} lang={lang} />
+        ))}
+      </View>
+    </Block>
+  );
+}
+
+/** One day: its letter, and its date in a circle. Today is filled; a planned run is ringed; a done run is ticked. */
+function Day({ date, sessions, today, lang }: { date: string; sessions: ScheduledSession[]; today: string; lang: Lang }) {
+  const { c } = useTheme();
+  const main = sessions.find((s) => s.slot !== 'optional');
+  const optional = sessions.find((s) => s.slot === 'optional');
+  const target = main ?? optional;
+  const isToday = date === today;
+  const done = main?.status === 'done';
+  const off = main?.status === 'skipped' || main?.status === 'missed';
+  const zone = main ? (main.template.reps?.zone ?? (main.template.kind === 'benchmark' || main.template.kind === 'timeTrial' ? 'timed' : 'easy')) : 'easy';
+  const ring = main && !done && !isToday ? (zone === 'easy' ? c.signal : zoneColor[zone]) : 'transparent';
+
+  return (
+    <Press onPress={target ? () => router.push(`/session/${target.id}`) : undefined} label={fmtDate(date, lang)} style={{ flex: 1, alignItems: 'center', gap: 6, opacity: off ? 0.45 : 1 }}>
+      <Txt variant="micro" muted>
+        {fmtWeekday(date, lang)}
+      </Txt>
+      <View
+        style={{
+          width: 34,
+          height: 34,
+          borderRadius: 17,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: isToday ? c.signalFill : done ? c.surfaceRaised : 'transparent',
+          borderWidth: 1.5,
+          borderColor: isToday ? c.signalFill : ring,
+        }}>
+        {done && !isToday ? (
+          <SymbolView name="checkmark" size={13} weight="bold" tintColor={c.signal} />
+        ) : (
+          <Figure size={15} weight={isToday || main ? 'heavy' : 'medium'} color={isToday ? c.onSignal : main ? c.signal : c.text}>
+            {parseDate(date).getDate()}
+          </Figure>
+        )}
+      </View>
+      <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: optional ? c.muted : 'transparent' }} />
+    </Press>
+  );
+}
+
+// ───────────────────────── Goal ─────────────────────────
+
+function GoalCard({ view, t, lang }: { view: TodayView; t: T; lang: Lang }) {
+  const { c } = useTheme();
+  const runs = useApp((s) => s.runs);
+  const skyline = planSkyline(view.plan, runs, view.today);
+  const current = Math.max(0, skyline.findIndex((w) => w.state === 'current'));
+  const share = skyline.length ? Math.round((current / skyline.length) * 100) : 0;
+  const p = view.projection;
+  const trackKey = p.track === 'ahead' ? 'ahead' : p.track === 'behind' ? 'behind' : p.track === 'onTrack' ? 'onTrack' : null;
+  const sub = [trackKey ? t(trackKey) : null, p.goalDate ? t('projected', { date: fmtDayMonth(p.goalDate, lang) }) : null].filter(Boolean).join(' · ');
+
+  return (
+    <Press onPress={() => router.push('/progress')}>
+      <Block style={{ paddingVertical: 14 }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Txt variant="label" color={c.signal} style={{ fontWeight: '600' }}>
+            {t('goalLabel')}
+          </Txt>
+          <Figure size={13} weight="medium" color={c.muted}>{`${share}%`}</Figure>
+        </Row>
+        <Txt variant="bodyStrong" style={{ fontSize: 18, marginTop: 4 }}>
+          {t('goalLine', { time: fmtGoal(view.plan.goal.targetSeconds) })}
+        </Txt>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surfaceRaised, marginTop: 10, overflow: 'hidden' }}>
+          <View style={{ width: `${share}%`, height: 6, borderRadius: 3, backgroundColor: c.signalFill }} />
+        </View>
+        {sub ? (
+          <Txt variant="label" muted style={{ marginTop: 8 }}>
+            {sub}
           </Txt>
         ) : null}
-      </Row>
-      <View
-        style={{ height: 12, justifyContent: 'center', direction: 'ltr' }}
-        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        <View style={{ height: 2, backgroundColor: c.hairline }} />
-        <Animated.View style={[{ position: 'absolute', left: 0, width: 12, height: 12, borderRadius: 6, backgroundColor: c.text }, marker]} />
-      </View>
-      <Row style={{ justifyContent: 'space-between', direction: 'ltr' }}>
-        <Figure size={typeScale.label} weight="medium" color={c.muted}>
-          {fmtKm(Math.round(p.longestKm * 10) / 10)} km
-        </Figure>
-        <Figure size={typeScale.label} weight="medium" color={c.muted}>
-          10 km
-        </Figure>
-      </Row>
-      <Txt variant="label" muted>
-        {[
-          weeksToTen !== null ? t('first10kIn', { n: weeksToTen }) : null,
-          p.goalDate ? t('projected', { date: fmtDayMonth(p.goalDate, lang) }) : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </Txt>
-    </View>
+      </Block>
+    </Press>
+  );
+}
+
+// ───────────────────────── Fuel ─────────────────────────
+
+function FuelTile({ view, t }: { view: TodayView; t: T }) {
+  const { lang } = useTheme();
+  const profile = useApp((s) => s.profile);
+  const today = view.main && view.main.status !== 'skipped' ? view.main : null;
+  const fuel = fuelFor({ today, tomorrow: view.tomorrow, profile, zones: view.zones, lang });
+  return (
+    <Press onPress={() => router.push('/fuel')} style={{ flex: 1 }}>
+      <Block style={{ flex: 1, paddingVertical: 14 }}>
+        <Txt variant="label" color={zoneColor.tempo} style={{ fontWeight: '600' }}>
+          {t('fuelToday')}
+        </Txt>
+        <Txt variant="bodyStrong" style={{ marginTop: 4 }} numberOfLines={1}>
+          {fuel.title}
+        </Txt>
+        <Txt variant="label" muted numberOfLines={2}>
+          {fuel.short}
+        </Txt>
+      </Block>
+    </Press>
   );
 }

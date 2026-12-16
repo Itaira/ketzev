@@ -14,8 +14,9 @@ Back to the [project index](main.md). The rules it implements: [spec, section 4]
 | `actions.ts` | `applyAction`: every change a person or the coach asks for, validated before it is applied; `undo`; `moveOptions` |
 | `validate.ts`, `measure.ts` | The five safety limits |
 | `projection.ts`, `queries.ts` | Projected dates, on-track status, and lookups the screens use |
+| `refresh.ts` | `refreshTemplates`: brings a saved plan up to a revised authored plan. `PLAN_TEMPLATE_VERSION` is bumped whenever `template.ts` changes |
 
-83 tests, including every weekly total in the spec tables, the authored plan passing all five limits, each row of the adaptation table, and the 28:45 gate.
+94 tests, including the coaching rules of the second revision (see the spec, "What changed in the coaching review"), every weekly total in the spec tables, the authored plan passing all five limits, each row of the adaptation table, and the 28:45 gate.
 
 ## Decisions the builder made where the spec was open
 

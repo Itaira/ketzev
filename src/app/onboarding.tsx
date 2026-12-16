@@ -1,15 +1,18 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Chip, Row } from '@/design/components';
-import { Figure, Txt, useTheme } from '@/design/theme';
-import { motion, space, type as typeScale } from '@/design/tokens';
+import { Button, Chip, Row, Segmented } from '@/design/components';
+import { TrackField } from '@/design/gfx/TrackField';
+import { Figure, ThemeProvider, Txt, useTheme } from '@/design/theme';
+import { hero, motion, space, type as typeScale } from '@/design/tokens';
 import type { Feel, FoodTag } from '@/domain/types';
 import { fmtDate, fmtPaceRange, makeT, type StringKey } from '@/i18n';
 import { addDays, startingPrediction, zonesFromPrediction } from '@/plan';
+import { applyLanguage } from '@/services/language';
 import { actions, useApp } from '@/state/store';
 
 const FEELS: { value: Feel; key: StringKey }[] = [
@@ -20,7 +23,22 @@ const FEELS: { value: Feel; key: StringKey }[] = [
 const TAGS: FoodTag[] = ['vegetarian', 'vegan', 'dairyFree', 'glutenFree'];
 
 /** One question per screen, with the step count always visible. */
+/** Onboarding sits on the track at night in both themes. */
 export default function Onboarding() {
+  const { lang } = useTheme();
+  const { width, height } = useWindowDimensions();
+  return (
+    <ThemeProvider lang={lang} force="dark">
+      <View style={{ flex: 1, backgroundColor: hero.ink }}>
+        <StatusBar style="light" />
+        <TrackField width={width} height={height} tint={hero.cobalt} energy={0.7} />
+        <OnboardingSteps />
+      </View>
+    </ThemeProvider>
+  );
+}
+
+function OnboardingSteps() {
   const { c, lang } = useTheme();
   const t = makeT(lang);
   const insets = useSafeAreaInsets();
@@ -44,6 +62,14 @@ export default function Onboarding() {
 
   const pages = [
     <View key="a" style={{ gap: space.lg }}>
+      <Segmented
+        options={[
+          { value: 'en', label: 'English' },
+          { value: 'he', label: 'עברית' },
+        ]}
+        value={lang}
+        onChange={(v) => applyLanguage(v)}
+      />
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.md, direction: 'ltr' }}>
         <Figure size={typeScale.hero}>2</Figure>
         <Figure size={typeScale.display} color={c.muted}>
@@ -123,7 +149,6 @@ export default function Onboarding() {
     <View
       style={{
         flex: 1,
-        backgroundColor: c.background,
         paddingTop: insets.top + space.xl,
         paddingBottom: insets.bottom + space.xl,
         paddingHorizontal: space.xl,

@@ -30,11 +30,16 @@ export function RouteMap({ points, style }: { points: RunPoint[]; style?: StyleP
   const coordinates = points.filter((_, i) => i % step === 0).map((p) => ({ latitude: p.lat, longitude: p.lon }));
 
   return (
-    <View style={[{ height: 220, borderRadius: radius.block, overflow: 'hidden', direction: 'ltr' }, style]}>
+    <View
+      // The map is a picture here: touches pass through so the page scrolls over it.
+      pointerEvents="none"
+      style={[{ height: 240, borderRadius: radius.block, borderCurve: 'continuous', overflow: 'hidden', direction: 'ltr' }, style]}>
       <AppleMaps.View
         style={{ flex: 1 }}
+        colorScheme={AppleMaps.MapColorScheme.DARK}
         cameraPosition={{ coordinates: { latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2 }, zoom }}
-        polylines={[{ coordinates, color: c.signalFill, width: 5 }]}
+        polylines={[{ id: 'route', coordinates, color: '#6C8FFF', width: 6 }]}
+        properties={{ pointsOfInterest: { including: [] } }}
         uiSettings={{ compassEnabled: false, myLocationButtonEnabled: false, scaleBarEnabled: false, togglePitchEnabled: false }}
       />
     </View>

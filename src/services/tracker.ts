@@ -2,6 +2,7 @@
  * Phone glue for a run: GPS in, recorder state out, cues spoken and felt.
  * All run maths lives in the pure recorder (src/run); this file only feeds it.
  */
+import { setAudioModeAsync, setIsAudioActiveAsync } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
@@ -29,8 +30,29 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
+let speaking = 0;
+
+/**
+ * Speech goes through the app's audio session, which is set up so that music in
+ * another app dips for the cue and comes back after it, the ring switch does
+ * not silence it, and it still plays with the screen locked.
+ */
+function prepareCueAudio() {
+  return setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'duckOthers', shouldPlayInBackground: true }).catch(() => {});
+}
+
 function speak(text: string) {
-  Speech.speak(text, { language: lang === 'he' ? 'he-IL' : 'en-US', rate: 1.0 });
+  speaking += 1;
+  const done = () => {
+    speaking = Math.max(0, speaking - 1);
+    // Releasing the session is what lets the music return to full volume.
+    if (speaking === 0) setIsAudioActiveAsync(false).catch(() => {});
+  };
+  setIsAudioActiveAsync(true)
+    .catch(() => {})
+    .finally(() => {
+      Speech.speak(text, { language: lang === 'he' ? 'he-IL' : 'en-US', rate: 1.0, onDone: done, onStopped: done, onError: done });
+    });
 }
 
 function handleCues(cues: Cue[]) {
@@ -72,6 +94,9 @@ function onLocation(loc: Location.LocationObject) {
     lon: loc.coords.longitude,
     acc: loc.coords.accuracy ?? 999,
   };
+  // iOS marks an unusable altitude with a negative vertical accuracy.
+  const vertical = loc.coords.altitudeAccuracy;
+  if (typeof loc.coords.altitude === 'number' && (vertical == null || vertical >= 0)) point.alt = loc.coords.altitude;
   // The interval timer does not fire while the app is in the background, but
   // location callbacks do. Advance the clock from the fix itself first.
   dispatch({ type: 'tick', t: point.t });
@@ -123,6 +148,7 @@ export async function startRun(input: { segments: Segment[]; easeOffFasterThan?:
     watch = await Location.watchPositionAsync(options, onLocation);
     mode = 'foreground';
   }
+  await prepareCueAudio();
   ticker = setInterval(() => dispatch({ type: 'tick', t: Date.now() }), 1000);
   activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

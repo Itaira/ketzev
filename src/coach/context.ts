@@ -1,4 +1,5 @@
-import type { Lang, PaceRange, PaceZones, PlanState, Profile, RunRecord } from '@/domain/types';
+import type { Lang, PaceRange, PaceZones, PlanState, Profile, Projection, RunRecord } from '@/domain/types';
+import { personalRecords, totals, weeklyDistances } from '@/stats';
 
 import { addDays, fmtKm, fmtPace, weekday } from './dates';
 
@@ -32,8 +33,9 @@ export function buildSystemInstruction(a: {
   profile: Profile;
   today: string;
   lang: Lang;
+  projection?: Projection;
 }): string {
-  const { state, runs, zones, profile, today, lang } = a;
+  const { state, runs, zones, profile, today, lang, projection } = a;
   const out: string[] = [GUARD, HOW_TO_CHANGE, STYLE, ''];
 
   out.push('Context');
@@ -53,8 +55,8 @@ export function buildSystemInstruction(a: {
     out.push(`Runner: height ${profile.heightCm} cm, weight ${profile.weightKg} kg.`);
   }
 
-  const end = addDays(today, 14);
-  out.push('', 'Sessions in the next 14 days (id, date, kind, km, status):');
+  const end = addDays(today, 42);
+  out.push('', 'Sessions in the next 6 weeks (id, date, kind, km, status):');
   const sessions = state.weeks
     .flatMap((w) => w.sessions)
     .filter((s) => s.date >= today && s.date < end)
@@ -66,21 +68,8 @@ export function buildSystemInstruction(a: {
     );
   }
 
-  const from = addDays(today, -28);
-  out.push('', 'Runs in the last 28 days (date, kind, distance, pace, effort, note):');
-  const recent = runs.filter((r) => r.date >= from && r.date <= today).sort((x, y) => x.date.localeCompare(y.date));
-  if (recent.length === 0) out.push('- none');
-  for (const r of recent) {
-    const parts = [
-      r.date,
-      r.kind,
-      `${fmtKm(r.distanceM / 1000)} km`,
-      r.avgPaceSecPerKm > 0 ? `${fmtPace(r.avgPaceSecPerKm)} min/km` : 'no pace',
-      r.effort !== undefined ? `effort ${r.effort}/10` : 'no effort rating',
-    ];
-    if (r.note) parts.push(`note: "${r.note.replace(/\s+/g, ' ').trim()}"`);
-    out.push(`- ${parts.join(', ')}`);
-  }
+  out.push('', ...runHistory(runs, today));
+  out.push('', ...progressLines(state, runs, today, projection));
 
   out.push('', 'Current pace ranges:');
   out.push(`- easy ${range(zones.easy)}`);
@@ -93,4 +82,76 @@ export function buildSystemInstruction(a: {
   out.push(`Allergies: ${profile.allergies.trim() || 'none stated'}.`);
 
   return out.join('\n');
+}
+
+const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+const hmm = (sec: number) => (sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.round((sec % 3600) / 60)} min` : `${Math.round(sec / 60)} min`);
+
+/** Most runs that get their kilometre splits listed, newest first. Older runs keep a one-line summary. */
+const SPLIT_RUNS = 40;
+
+/** Every run and strength session, oldest first, with per-km splits for the recent ones. */
+export function runHistory(runs: RunRecord[], today: string): string[] {
+  const all = runs.filter((r) => r.date <= today).sort((x, y) => x.date.localeCompare(y.date) || x.startedAt - y.startedAt);
+  const out = ['All runs and strength sessions so far (date, kind, distance, time, pace, climb, effort, note; then km splits):'];
+  if (all.length === 0) {
+    out.push('- none yet');
+    return out;
+  }
+  const withSplits = new Set(all.slice(-SPLIT_RUNS).map((r) => r.id));
+  for (const r of all) {
+    if (r.kind === 'strength') {
+      out.push(`- ${r.date}, strength session, ${hmm(r.movingSeconds || 0)}`);
+      continue;
+    }
+    const parts = [
+      r.date,
+      r.kind,
+      `${fmtKm(r.distanceM / 1000)} km`,
+      r.movingSeconds > 0 ? hmm(r.movingSeconds) : 'no time',
+      r.avgPaceSecPerKm > 0 ? `${fmtPace(r.avgPaceSecPerKm)} min/km` : 'no pace',
+    ];
+    if (r.ascentM !== undefined) parts.push(`climb +${Math.round(r.ascentM)} m / -${Math.round(r.descentM ?? 0)} m`);
+    if (r.timed) parts.push(`timed ${r.timed.distanceKm} km in ${mmss(r.timed.seconds)}`);
+    parts.push(r.effort !== undefined ? `effort ${r.effort}/10` : 'no effort rating');
+    if (r.manual) parts.push('marked done by hand, no GPS');
+    if (r.note) parts.push(`note: "${r.note.replace(/\s+/g, ' ').trim()}"`);
+    out.push(`- ${parts.join(', ')}`);
+    if (withSplits.has(r.id) && !r.manual && r.splits?.length) {
+      const splits = r.splits.map((sp) => (sp.partialM !== undefined ? `last ${sp.partialM} m ${mmss(sp.seconds)}` : `km ${sp.km} ${mmss(sp.seconds)}`));
+      out.push(`  splits: ${splits.join(', ')}`);
+    }
+  }
+  return out;
+}
+
+/** Totals, records, the last 12 weeks and where the plan is heading. */
+export function progressLines(state: PlanState, runs: RunRecord[], today: string, projection?: Projection): string[] {
+  const out = ['Progress:'];
+  const running = runs.filter((r) => r.kind !== 'strength');
+  const tot = totals(running);
+  const strengthCount = runs.filter((r) => r.kind === 'strength').length;
+  out.push(`- Totals: ${tot.runs} runs, ${fmtKm(tot.km)} km, ${hmm(tot.seconds)} moving; ${strengthCount} strength sessions.`);
+  const pr = personalRecords(running);
+  const recs: string[] = [];
+  if (pr.longestRun) recs.push(`longest run ${fmtKm(pr.longestRun.value)} km (${pr.longestRun.date})`);
+  if (pr.longestDuration) recs.push(`longest time ${hmm(pr.longestDuration.value)} (${pr.longestDuration.date})`);
+  if (pr.fastestKm) recs.push(`fastest km ${mmss(pr.fastestKm.value)} (${pr.fastestKm.date})`);
+  if (pr.best3k) recs.push(`best 3 km ${mmss(pr.best3k.value)} (${pr.best3k.date})`);
+  if (pr.best5k) recs.push(`best 5 km ${mmss(pr.best5k.value)} (${pr.best5k.date})`);
+  if (pr.best10k) recs.push(`best 10 km ${mmss(pr.best10k.value)} (${pr.best10k.date})`);
+  out.push(`- Records: ${recs.length ? recs.join('; ') : 'none yet'}.`);
+  const weeks = weeklyDistances(running, state, today, 12);
+  out.push(
+    `- Last 12 weeks, km done / planned (oldest first): ${weeks
+      .map((w) => `${w.start} ${fmtKm(w.doneKm)}${w.plannedKm !== null ? `/${fmtKm(w.plannedKm)}` : ''}${w.isCurrent ? ' (this week)' : ''}`)
+      .join('; ')}.`,
+  );
+  if (projection) {
+    const track = projection.track === 'onTrack' ? 'on track' : projection.track ?? 'not known until the first benchmark';
+    out.push(
+      `- Projection: first 10 km ${projection.first10kDate ?? 'already done'}; goal attempt ${projection.goalDate ?? 'already reached'}; ${projection.totalWeeks} weeks in the plan; ${track}; longest run so far ${fmtKm(projection.longestKm)} km.`,
+    );
+  }
+  return out;
 }

@@ -1,3 +1,3 @@
 export { describeAction, parseFunctionCall } from './actions';
-export { DEFAULT_MODEL, sendToCoach } from './client';
+export { chosenModel, DEFAULT_MODEL, FALLBACK_MODEL, FALLBACK_MODELS, sendToCoach, testKey } from './client';
 export { buildSystemInstruction } from './context';

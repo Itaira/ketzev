@@ -24,6 +24,12 @@ function zonePace(zone: Zone, zones: PaceZones): number {
 }
 
 /** Estimated running time in minutes, using the midpoint of each segment's zone pace. */
+/** The closing reminder on every day's advice. The Fuel tab shows it as small print instead of a bullet. */
+export const SOFT_LINE = {
+  en: 'This is guidance, not a rule. Eat what feels right to you.',
+  he: 'אלה הכוונות ולא כללים נוקשים. אפשר לאכול מה שמרגיש נכון.',
+} as const;
+
 export function estimateMinutes(template: SessionTemplate, zones: PaceZones): number {
   let seconds = 0;
   for (const seg of template.segments) seconds += (seg.distanceM / 1000) * zonePace(seg.zone, zones);
@@ -82,9 +88,7 @@ export function fuelFor(a: {
   const afterLine = he
     ? `אחרי: ארוחה בתוך שעה עד שעתיים עם בערך ${protein} גרם חלבון ו-${carbs} גרם פחמימות, למשל עוף ואורז או ביצים ולחם.`
     : `After: a meal within an hour or two with about ${protein} g protein and ${carbs} g carbohydrate, for example chicken and rice, or eggs and bread.`;
-  const softLine = he
-    ? 'אלה הכוונות ולא כללים נוקשים. אפשר לאכול מה שמרגיש נכון.'
-    : 'This is guidance, not a rule. Eat what feels right to you.';
+  const softLine = he ? SOFT_LINE.he : SOFT_LINE.en;
   const restLines = (): string[] =>
     he
       ? [

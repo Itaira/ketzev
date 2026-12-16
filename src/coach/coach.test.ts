@@ -13,6 +13,7 @@ import type {
 
 import {
   buildSystemInstruction,
+  chosenModel,
   DEFAULT_MODEL,
   describeAction,
   parseFunctionCall,
@@ -165,8 +166,8 @@ async function collect(
 }
 
 describe('DEFAULT_MODEL', () => {
-  it('is a gemini flash id', () => {
-    expect(DEFAULT_MODEL).toMatch(/^gemini-.*flash/);
+  it('is the strongest free model (checked on Google\'s pricing page, 2026-12-06)', () => {
+    expect(DEFAULT_MODEL).toBe('gemini-4-hydrogen');
   });
 });
 
@@ -243,13 +244,47 @@ describe('sendToCoach streaming', () => {
 });
 
 describe('sendToCoach failures', () => {
+  it('shows Google\'s own reason for a 400 that is not about the key', async () => {
+    const { impl } = fakeFetch(['{"error":{"code":400,"message":"Invalid JSON payload received.","status":"INVALID_ARGUMENT"}}'], 400);
+    const ev = await collect(impl);
+    expect((ev[0] as any).message).toMatch(/could not accept the request/);
+    expect((ev[0] as any).message).toContain('Invalid JSON payload received.');
+  });
+
+  it('steps down the free models after a 429', async () => {
+    const { impl, calls } = fakeFetch(['{"error":{"message":"Resource exhausted"}}'], 429);
+    const ev = await collect(impl, { model: DEFAULT_MODEL });
+    expect(calls.map((c) => c.url.split('/models/')[1].split(':')[0])).toEqual(['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+    expect(ev).toHaveLength(1);
+  });
+
+  it('does not step down a typed model on 404', async () => {
+    const { impl, calls } = fakeFetch(['{"error":{"message":"not found"}}'], 404);
+    const ev = await collect(impl, { model: 'gemini-typo' });
+    expect(calls).toHaveLength(1);
+    expect((ev[0] as any).message).toMatch(/model/i);
+  });
+
+  it('upgrades a saved previous default to the current default', () => {
+    expect(chosenModel('gemini-3.8-flash')).toBe(DEFAULT_MODEL);
+    expect(chosenModel(null)).toBe(DEFAULT_MODEL);
+    expect(chosenModel('gemini-3.5-flash-lite')).toBe('gemini-3.5-flash-lite');
+  });
+
+  it('never shows the key inside Google\'s error text', async () => {
+    const { impl } = fakeFetch([`{"error":{"message":"API key not valid: ${KEY}"}}`], 400);
+    const ev = await collect(impl);
+    expect((ev[0] as any).message).toMatch(/key/i);
+    expect(JSON.stringify(ev)).not.toContain(KEY);
+  });
+
   it.each([
     [400, /key/i],
     [403, /key|access|permission/i],
     [429, /quota|limit|too many/i],
     [404, /model/i],
   ])('maps HTTP %i to a friendly error', async (status, re) => {
-    const { impl } = fakeFetch(['{"error":{"message":"bad"}}'], status);
+    const { impl } = fakeFetch([status === 400 ? '{"error":{"message":"API key not valid. Please pass a valid API key."}}' : '{"error":{"message":"bad"}}'], status);
     const ev = await collect(impl);
     expect(ev).toHaveLength(1);
     expect(ev[0].type).toBe('error');
@@ -408,10 +443,15 @@ describe('buildSystemInstruction', () => {
     expect(s).not.toContain(KEY);
   });
 
-  it('excludes runs older than 28 days', () => {
-    const old = { ...run, id: 'old', date: '2026-09-01', note: 'ancient-note' };
-    const s = buildSystemInstruction({ ...base, runs: [old], profile: makeProfile(false) });
-    expect(s).not.toContain('ancient-note');
+  it('includes every run with splits, climb, strength sessions and records', async () => {
+    const old = { ...run, id: 'old', date: '2026-09-01', note: 'ancient-note', ascentM: 24, descentM: 22, splits: [{ km: 1, seconds: 431 }, { km: 2, seconds: 425 }] };
+    const lift = { ...run, id: 'lift', kind: 'strength' as const, date: '2026-09-02', distanceM: 0, movingSeconds: 720, splits: [] };
+    const s = buildSystemInstruction({ ...base, runs: [old, lift], profile: makeProfile(false) });
+    expect(s).toContain('ancient-note');
+    expect(s).toContain('km 1 7:11, km 2 7:05');
+    expect(s).toContain('climb +24 m / -22 m');
+    expect(s).toContain('2026-09-02, strength session, 12 min');
+    expect(s).toMatch(/Records: longest run/);
   });
 });
 

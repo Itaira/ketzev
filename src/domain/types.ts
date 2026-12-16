@@ -223,6 +223,8 @@ export interface RunPoint {
   lon: number;
   /** Horizontal accuracy in metres. */
   acc: number;
+  /** Altitude above sea level in metres, when the phone reported one. */
+  alt?: number;
 }
 
 export interface Split {
@@ -245,6 +247,9 @@ export interface RunRecord {
   splits: Split[];
   /** For benchmark and time-trial runs: the timed part only. */
   timed?: { distanceKm: number; seconds: number };
+  /** Metres climbed and descended, smoothed. Absent when no altitude was recorded. */
+  ascentM?: number;
+  descentM?: number;
   effort?: number; // 1–10
   pain?: boolean;
   note?: string;

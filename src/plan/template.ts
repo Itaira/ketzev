@@ -10,47 +10,55 @@ const Q = qualityRun;
 const B = benchmarkRun;
 const fin = (km: number, finishKm: number, zone: Zone) => longRun(km, { km: finishKm, zone });
 
-/** [plan week, Sunday long run, Thursday session], straight from the spec tables. */
+/**
+ * [plan week, Sunday long run, Thursday session], straight from the spec tables.
+ *
+ * Second revision (see the spec, section 4, "What changed in the review"):
+ * strides start in week 3; tempo recoveries shorten as the weeks go on, the way
+ * cruise intervals are run; each Phase 4 block has two goal-pace sessions and
+ * one 5K-pace session; a faster-finish long run is never paired with the
+ * block's biggest session; the taper cuts deeper while keeping its intensity.
+ */
 const ROWS: [number, SessionTemplate, SessionTemplate][] = [
   // Phase 1: Foundation
   [1, L(2.5), E(2)],
   [2, L(3), E(2.5)],
-  [3, L(3.5), E(2.5)],
+  [3, L(3.5), E(2.5, true)],
   [4, L(3), E(2)],
-  [5, L(4), E(3)],
-  [6, L(4.5), E(3)],
+  [5, L(4), E(3, true)],
+  [6, L(4.5), E(3, true)],
   [7, L(5), E(3, true)],
   [8, L(2.5), B(4, 3)],
   // Phase 2: Build
   [9, L(5.5), E(3.5, true)],
   [10, L(6), Q(4, 2, 1000, 400, 'steady')],
-  [11, L(6.5), Q(4.5, 3, 800, 400, 'steady')],
+  [11, L(6.5), Q(4.5, 3, 800, 300, 'steady')],
   [12, L(5), E(3, true)],
   [13, L(7), Q(4.5, 2, 1000, 400, 'tempo')],
-  [14, L(7.5), Q(5.5, 3, 1000, 400, 'tempo')],
-  [15, L(8), Q(5, 2, 1500, 500, 'tempo')],
+  [14, L(7.5), Q(5.5, 3, 1000, 300, 'tempo')],
+  [15, L(8), Q(5, 2, 1500, 400, 'tempo')],
   [16, L(5), B(6, 5)],
   // Phase 3: Reach 10
-  [17, L(8.5), Q(5, 3, 1000, 300, 'tempo')],
-  [18, L(9), Q(6, 2, 2000, 500, 'tempo')],
-  [19, L(9.5), Q(6.5, 4, 1000, 300, 'tempo')],
+  [17, L(8.5), Q(5, 3, 1000, 200, 'tempo')],
+  [18, L(9), Q(6, 2, 2000, 400, 'tempo')],
+  [19, L(9.5), Q(6.5, 4, 1000, 200, 'tempo')],
   [20, L(7), E(4, true)],
   [21, L(10), E(4)],
   [22, L(6), B(6, 5)],
-  // Phase 4, Block A
-  [23, L(9), Q(6, 3, 1000, 400, 'goal')],
+  // Phase 4, Block A: goal pace, goal pace, 5K pace
+  [23, L(9), Q(6, 3, 1000, 300, 'goal')],
   [24, L(10), Q(6.5, 4, 1000, 300, 'goal')],
-  [25, fin(10, 2, 'steady'), Q(6.5, 2, 2000, 500, 'goal')],
+  [25, fin(10, 2, 'steady'), Q(6, 5, 600, 400, 'fiveK')],
   [26, L(7), E(5, true)],
   // Block B
   [27, L(11), Q(7.5, 5, 1000, 300, 'goal')],
-  [28, fin(10, 3, 'steady'), Q(8.5, 3, 2000, 500, 'goal')],
-  [29, L(11), Q(8.5, 6, 800, 400, 'fiveK')],
+  [28, fin(10, 3, 'steady'), Q(7, 6, 600, 400, 'fiveK')],
+  [29, L(11), Q(8.5, 3, 2000, 500, 'goal')],
   [30, L(8), B(6, 5)],
-  // Final block
+  // Final block: biggest goal-pace session, then sharpen, then taper
   [31, L(12), Q(8.5, 2, 3000, 800, 'goal')],
-  [32, fin(10, 3, 'goal'), Q(8.5, 4, 1500, 400, 'goal')],
-  [33, L(8), Q(5.5, 3, 1000, 400, 'goal')],
+  [32, fin(10, 3, 'goal'), Q(6, 5, 600, 400, 'fiveK')],
+  [33, easyRun(7, true, 'easy', 'long'), Q(4.5, 2, 1000, 400, 'goal')],
   [34, timeTrialRun(10), easyRun(3, false, 'veryEasy')],
 ];
 

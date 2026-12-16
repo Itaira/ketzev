@@ -37,6 +37,19 @@ export function fmtDuration(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
+/**
+ * Keeps a figure with its unit reading left to right when it sits inside Hebrew
+ * text ("0.89 km", "7:07–7:45 /km"). Without this the pieces reorder.
+ */
+export function ltr(text: string): string {
+  return `\u2066${text}\u2069`;
+}
+
+/** Stops a number range such as 20–25 from breaking across two lines. */
+export function keepRanges(text: string): string {
+  return text.replace(/(\d)\s?[–-]\s?(\d)/g, '$1\u2060–\u2060$2');
+}
+
 /** A goal time in minutes: 3600 → "60:00" */
 export function fmtGoal(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
@@ -139,11 +152,13 @@ export function describeSession(s: SessionTemplate, zones: PaceZones, t: T): Ses
     case 'benchmark':
       zone = 'timed';
       name = `${t('benchmark')}: ${t('timedLine', { km: fmtKm(s.timedKm ?? 0) })}`;
-      lines.push(t('warmupLine'));
+      lines.push(t('warmupLine'), t('pace_benchmark'));
       break;
     case 'timeTrial':
       zone = 'goal';
       name = t('timeTrial');
+      // Open a touch slower than goal pace, then settle into it: an even or negative split.
+      lines.push(t('pace_timeTrial', { open: `${fmtPace(zones.goal.slow)}–${fmtPace(zones.goal.slow + 2)}`, settle: fmtPaceRange(zones.goal) }));
       break;
     case 'strength':
       name = t('strength');
@@ -166,7 +181,8 @@ export function describeSession(s: SessionTemplate, zones: PaceZones, t: T): Ses
     }
   }
   if (s.strides) lines.push(t('stridesBody'));
-  return { name, lines, pace: zoneRange(zone, zones), zone };
+  // Strength has no pace.
+  return { name, lines, pace: s.kind === 'strength' ? null : zoneRange(zone, zones), zone };
 }
 
 /** What to say or show for one segment of a guided run. */

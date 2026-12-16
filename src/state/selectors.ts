@@ -1,7 +1,8 @@
 /** Read-only views over the app state that several screens share. */
 import { useMemo } from 'react';
 
-import type { PaceZones, PlanState, Projection, ScheduledSession, ScheduledWeek } from '@/domain/types';
+import { hero, zoneColor, zoneHeight } from '@/design/tokens';
+import type { PaceZones, PlanState, Projection, ScheduledSession, ScheduledWeek, Zone } from '@/domain/types';
 import { addDays, currentZones, nextSession, projection, sessionsOn, weekOf } from '@/plan';
 
 import { useApp } from './store';
@@ -45,6 +46,19 @@ export function useToday(): TodayView | null {
       projection: projection(plan, runs),
     };
   }, [plan, today, runs]);
+}
+
+/**
+ * The colour and energy of the moving lines behind the hero. A day with a run
+ * still to do is lit by that session's effort; any other day sits in a cooler,
+ * quieter light. Today and the free-run screen both use this.
+ */
+export function heroLook(view: TodayView | null): { tint: string; energy: number } {
+  const session = view?.main && view.main.status === 'planned' ? view.main : null;
+  if (!session) return { tint: '#1E3A8A', energy: 0.15 };
+  const t = session.template;
+  const zone: Zone = t.reps?.zone ?? (t.kind === 'benchmark' ? 'timed' : t.kind === 'timeTrial' ? 'goal' : t.segments.some((s) => s.zone === 'veryEasy') ? 'veryEasy' : 'easy');
+  return { tint: zone === 'easy' || zone === 'veryEasy' ? hero.cobalt : zoneColor[zone], energy: zoneHeight[zone] };
 }
 
 export function findSession(plan: PlanState | null, id: string | undefined): { session: ScheduledSession; week: ScheduledWeek } | null {

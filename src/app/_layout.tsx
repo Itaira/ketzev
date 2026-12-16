@@ -68,10 +68,18 @@ export default function RootLayout() {
             <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
             <Stack.Screen name="live" options={{ animation: 'none', gestureEnabled: false, presentation: 'fullScreenModal' }} />
             <Stack.Screen name="summary/[id]" options={{ animation: 'fade', gestureEnabled: false }} />
-            <Stack.Screen name="session/[id]" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="recipe/[id]" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="plan" options={{ presentation: 'modal' }} />
+            <Stack.Screen
+              name="session/[id]"
+              options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }}
+            />
+            <Stack.Screen name="recipe/[id]" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+            <Stack.Screen
+              name="settings"
+              options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }}
+            />
+            <Stack.Screen name="progress" />
+            <Stack.Screen name="milestone" options={{ presentation: 'fullScreenModal', gestureEnabled: false, animation: 'fade' }} />
+            <Stack.Screen name="strength" options={{ presentation: 'fullScreenModal', gestureEnabled: false, animation: 'fade' }} />
           </Stack>
         </ThemeProvider>
       </NavThemeProvider>

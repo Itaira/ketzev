@@ -1,16 +1,20 @@
 import { fetch as streamingFetch } from 'expo/fetch';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { buildSystemInstruction, DEFAULT_MODEL, sendToCoach } from '@/coach';
+import { buildSystemInstruction, chosenModel, sendToCoach } from '@/coach';
 import { Block, Button, Header, IconButton, Label, Row } from '@/design/components';
+import { Glass } from '@/design/gfx/Glass';
+import { TrackField } from '@/design/gfx/TrackField';
 import { Txt, useTheme } from '@/design/theme';
-import { radius, space, type as typeScale } from '@/design/tokens';
+import { ease, hero, radius, space, type as typeScale } from '@/design/tokens';
 import type { ChatMessage, Proposal } from '@/domain/types';
 import { makeT, type T } from '@/i18n';
-import { currentZones } from '@/plan';
+import { currentZones, projection } from '@/plan';
 import { actions, getState, useApp } from '@/state/store';
 
 let seq = 0;
@@ -59,10 +63,11 @@ export default function CoachScreen() {
         profile: state.profile,
         today: state.today,
         lang,
+        projection: projection(state.plan, state.runs),
       });
       const events = sendToCoach({
         apiKey: key,
-        model: state.settings.model ?? DEFAULT_MODEL,
+        model: chosenModel(state.settings.model),
         system,
         history: [...history, userMsg],
         state: state.plan,
@@ -118,38 +123,14 @@ export default function CoachScreen() {
           right={chat.length > 0 ? <IconButton icon="trash" label={t('resetApp')} color={c.muted} onPress={() => actions.clearChat()} /> : undefined}
         />
 
-        {!hasKey ? (
-          <Block style={{ gap: space.md }}>
-            <Txt>{t('coachNoKey')}</Txt>
-            <Button label={t('settings')} icon="gearshape" onPress={() => router.push('/settings')} />
-          </Block>
-        ) : null}
+        {!hasKey ? <Welcome t={t} noteSeen onAsk={() => router.push('/settings')} needsKey /> : null}
 
-        {hasKey && chat.length === 0 ? (
-          <View style={{ gap: space.md }}>
-            <Txt variant="title">{t('coachIntro')}</Txt>
-            {!noteSeen ? (
-              <Block style={{ gap: space.md }}>
-                <Txt variant="label" muted>
-                  {t('coachNote')}
-                </Txt>
-                <Button label={t('close')} onPress={() => actions.setSettings({ coachNoteSeen: true })} />
-              </Block>
-            ) : null}
-            {(['coachSuggest1', 'coachSuggest2', 'coachSuggest3'] as const).map((k) => (
-              <Button key={k} label={t(k)} onPress={() => send(t(k))} />
-            ))}
-          </View>
-        ) : null}
+        {hasKey && chat.length === 0 ? <Welcome t={t} noteSeen={noteSeen} onAsk={send} /> : null}
 
         {chat.map((m) => (
           <Message key={m.id} message={m} t={t} busy={busy} onDecide={decide} />
         ))}
-        {busy && chat[chat.length - 1]?.text === '' ? (
-          <Txt muted style={{ marginTop: space.sm }}>
-            {t('thinking')}
-          </Txt>
-        ) : null}
+        {busy && chat[chat.length - 1]?.text === '' ? <Typing label={t('thinking')} /> : null}
       </ScrollView>
 
       {hasKey ? (
@@ -237,9 +218,25 @@ function Message({
     <View style={{ marginTop: space.md, gap: space.md }}>
       {message.text ? <Txt color={message.error ? c.muted : undefined}>{message.text}</Txt> : null}
       {message.proposals?.map((p) => (
-        <View key={p.id} style={{ borderWidth: 1, borderColor: c.hairline, borderRadius: radius.block, padding: space.lg, gap: space.md }}>
-          <Label>{t('proposal')}</Label>
-          <Txt variant="bodyStrong">{p.summary}</Txt>
+        <Animated.View
+          key={p.id}
+          entering={FadeInDown.duration(ease.enter)}
+          style={{
+            borderWidth: 1,
+            borderColor: p.status === 'pending' ? c.signal : c.hairline,
+            backgroundColor: c.surface,
+            borderRadius: radius.block,
+            borderCurve: 'continuous',
+            padding: space.lg,
+            gap: space.md,
+            overflow: 'hidden',
+          }}>
+          <View style={{ position: 'absolute', top: 0, bottom: 0, start: 0, width: 4, backgroundColor: p.status === 'blocked' ? c.warn : c.signalFill }} />
+          <Row style={{ gap: space.sm }}>
+            <SymbolView name={p.action.type === 'saveRecipe' ? 'fork.knife' : 'arrow.triangle.swap'} size={16} tintColor={c.signal} />
+            <Label color={c.signal}>{t('proposal')}</Label>
+          </Row>
+          <Txt variant="heading">{p.summary}</Txt>
           {p.status === 'pending' ? (
             <Row>
               <Button label={t('apply')} kind="solid" disabled={busy} onPress={() => onDecide(message, p, true)} style={{ flex: 1 }} />
@@ -250,8 +247,86 @@ function Message({
               {p.status === 'applied' ? t('applied') : p.status === 'dismissed' ? t('dismissed') : t('blockedBy', { reason: p.blockedReason ?? '' })}
             </Txt>
           )}
-        </View>
+        </Animated.View>
       ))}
+    </View>
+  );
+}
+
+const SUGGESTIONS: { key: 'coachSuggest1' | 'coachSuggest2' | 'coachSuggest3'; icon: SFSymbol }[] = [
+  { key: 'coachSuggest1', icon: 'calendar' },
+  { key: 'coachSuggest2', icon: 'fork.knife' },
+  { key: 'coachSuggest3', icon: 'heart.text.square' },
+];
+
+/** The empty chat: what the coach is for, and three ways to start. */
+function Welcome({ t, noteSeen, onAsk, needsKey }: { t: T; noteSeen: boolean; onAsk: (text: string) => void; needsKey?: boolean }) {
+  const { width } = useWindowDimensions();
+  const reduce = useReducedMotion();
+  const height = 300;
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={{ height, borderRadius: radius.hero, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: hero.ink }}>
+        <TrackField width={width - space.lg * 2} height={height} tint={hero.cobalt} energy={0.5} />
+        <View style={{ flex: 1, padding: space.xl, justifyContent: 'flex-end', gap: space.sm }}>
+          <SymbolView name="text.bubble.fill" size={34} tintColor={hero.electric} />
+          <Txt color={hero.text} variant="title">
+            {t('coachIntro')}
+          </Txt>
+        </View>
+      </View>
+      {needsKey ? (
+        <Block style={{ gap: space.md }}>
+          <Txt muted>{t('coachNoKey')}</Txt>
+          <Button label={t('geminiKey')} kind="signal" icon="key.fill" onPress={() => onAsk('')} />
+        </Block>
+      ) : null}
+      {(needsKey ? [] : SUGGESTIONS).map((sug, i) => (
+        <Animated.View key={sug.key} entering={reduce ? undefined : FadeInDown.delay(150 + i * 80).duration(ease.enter)}>
+          <Pressable accessibilityRole="button" onPress={() => onAsk(t(sug.key))}>
+            <Block style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md }}>
+              <Glass style={{ width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}>
+                <SymbolView name={sug.icon} size={17} tintColor={hero.electric} />
+              </Glass>
+              <Txt variant="bodyStrong" style={{ flex: 1 }}>
+                {t(sug.key)}
+              </Txt>
+              <SymbolView name="arrow.up.right" size={13} tintColor={hero.electric} />
+            </Block>
+          </Pressable>
+        </Animated.View>
+      ))}
+      {!noteSeen ? (
+        <Block style={{ gap: space.md }}>
+          <Txt variant="label" muted>
+            {t('coachNote')}
+          </Txt>
+          <Button label={t('close')} onPress={() => actions.setSettings({ coachNoteSeen: true })} />
+        </Block>
+      ) : null}
+    </View>
+  );
+}
+
+function Dot({ index }: { index: number }) {
+  const { c } = useTheme();
+  const reduce = useReducedMotion();
+  const v = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) return;
+    v.set(withDelay(index * 160, withRepeat(withTiming(1, { duration: 520, easing: Easing.inOut(Easing.quad) }), -1, true)));
+  }, [index, reduce, v]);
+  const style = useAnimatedStyle(() => ({ opacity: 0.3 + v.get() * 0.7, transform: [{ translateY: -4 * v.get() }] }));
+  return <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.signal }, style]} />;
+}
+
+/** Three dots that rise in turn while the coach is writing. */
+function Typing({ label }: { label: string }) {
+  return (
+    <View accessibilityLabel={label} style={{ flexDirection: 'row', gap: 6, marginTop: space.md, height: 20, alignItems: 'center' }}>
+      <Dot index={0} />
+      <Dot index={1} />
+      <Dot index={2} />
     </View>
   );
 }

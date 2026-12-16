@@ -101,7 +101,7 @@ Effort is the instruction; pace is a guide.
 
 | Name | How it feels | Share of predicted 10 km pace |
 |---|---|---|
-| Easy | Full sentences. Could keep going | 115–125% (slower) |
+| Easy | Full sentences. Could keep going | 115–130% (slower) |
 | Steady | Short sentences | 105–110% |
 | Tempo | A few words. Comfortably hard | 98–102% |
 | Goal pace | 10 km target pace | fixed by the goal: 5:55–6:00 /km |
@@ -114,9 +114,9 @@ Effort is the instruction; pace is a guide.
 
 | Answer | Equivalent 2 km | Predicted 10 km | Easy | Steady | Tempo |
 |---|---|---|---|---|---|
-| Hard, near my limit | 12:00 | 66:05 | 7:36–8:16 | 6:56–7:16 | 6:29–6:44 |
-| Moderate | 11:15 | 61:57 | 7:07–7:45 | 6:30–6:49 | 6:04–6:19 |
-| Comfortable | 10:30 | 57:49 | 6:39–7:14 | 6:04–6:22 | 5:40–5:54 |
+| Hard, near my limit | 12:00 | 66:05 | 7:36–8:35 | 6:56–7:16 | 6:29–6:44 |
+| Moderate | 11:15 | 61:57 | 7:07–8:03 | 6:30–6:49 | 6:04–6:19 |
+| Comfortable | 10:30 | 57:49 | 6:39–7:31 | 6:04–6:22 | 5:40–5:54 |
 
 During Phase 1 the only pace cue is "ease off", given when the owner has been faster than the quick end of Easy for more than a minute.
 
@@ -130,10 +130,10 @@ Distances in km. A quality session is 1 km easy, the repeats with a jog between 
 |---|---|---|---|
 | 1 | 2.5 easy | 2 easy | 4.5 |
 | 2 | 3 easy | 2.5 easy | 5.5 |
-| 3 | 3.5 easy | 2.5 easy | 6 |
+| 3 | 3.5 easy | 2.5 easy + strides | 6 |
 | 4 lighter | 3 easy | 2 easy | 5 |
-| 5 | 4 easy | 3 easy | 7 |
-| 6 | 4.5 easy | 3 easy | 7.5 |
+| 5 | 4 easy | 3 easy + strides | 7 |
+| 6 | 4.5 easy | 3 easy + strides | 7.5 |
 | 7 | **5 easy — first 5 km** | 3 easy + strides | 8 |
 | 8 lighter | 2.5 easy | Benchmark, 4: 1 easy, then 3 km timed | 6.5 |
 
@@ -143,20 +143,20 @@ Distances in km. A quality session is 1 km easy, the repeats with a jog between 
 |---|---|---|---|
 | 9 | 5.5 easy | 3.5 easy + strides | 9 |
 | 10 | 6 easy | 4: 2 × 1 km steady (400 m jog) | 10 |
-| 11 | 6.5 easy | 4.5: 3 × 800 m steady (400 m jog) | 11 |
+| 11 | 6.5 easy | 4.5: 3 × 800 m steady (300 m jog) | 11 |
 | 12 lighter | 5 easy | 3 easy + strides | 8 |
 | 13 | 7 easy | 4.5: 2 × 1 km tempo (400 m jog) | 11.5 |
-| 14 | 7.5 easy | 5.5: 3 × 1 km tempo (400 m jog) | 13 |
-| 15 | 8 easy | 5: 2 × 1.5 km tempo (500 m jog) | 13 |
+| 14 | 7.5 easy | 5.5: 3 × 1 km tempo (300 m jog) | 13 |
+| 15 | 8 easy | 5: 2 × 1.5 km tempo (400 m jog) | 13 |
 | 16 lighter | 5 easy | Benchmark, 6: 1 easy, then 5 km timed | 11 |
 
 **Phase 3 — Reach 10, weeks 17–22. Target: 10 km non-stop.**
 
 | Week | Sunday (long) | Thursday | Total |
 |---|---|---|---|
-| 17 | 8.5 easy | 5: 3 × 1 km tempo (300 m jog) | 13.5 |
-| 18 | 9 easy | 6: 2 × 2 km tempo (500 m jog) | 15 |
-| 19 | 9.5 easy | 6.5: 4 × 1 km tempo (300 m jog) | 16 |
+| 17 | 8.5 easy | 5: 3 × 1 km tempo (200 m jog) | 13.5 |
+| 18 | 9 easy | 6: 2 × 2 km tempo (400 m jog) | 15 |
+| 19 | 9.5 easy | 6.5: 4 × 1 km tempo (200 m jog) | 16 |
 | 20 lighter | 7 easy | 4 easy + strides | 11 |
 | 21 | **10 easy — milestone 1: first 10 km** | 4 easy | 14 |
 | 22 lighter | 6 easy | Benchmark, 6: 1 easy, then 5 km timed | 12 |
@@ -166,22 +166,45 @@ Distances in km. A quality session is 1 km easy, the repeats with a jog between 
 | Week | Sunday (long) | Thursday | Total |
 |---|---|---|---|
 | *Block A* | | | |
-| 23 | 9 easy | 6: 3 × 1 km goal pace (400 m jog) | 15 |
+| 23 | 9 easy | 6: 3 × 1 km goal pace (300 m jog) | 15 |
 | 24 | 10 easy | 6.5: 4 × 1 km goal pace (300 m jog) | 16.5 |
-| 25 | 10, last 2 steady | 6.5: 2 × 2 km goal pace (500 m jog) | 16.5 |
+| 25 | 10, last 2 steady | 6: 5 × 600 m at 5K pace (400 m jog) | 16 |
 | 26 lighter | 7 easy | 5 easy + strides | 12 |
 | *Block B* | | | |
 | 27 | 11 easy | 7.5: 5 × 1 km goal pace (300 m jog) | 18.5 |
-| 28 | 10, last 3 steady | 8.5: 3 × 2 km goal pace (500 m jog) | 18.5 |
-| 29 | 11 easy | 8.5: 6 × 800 m at 5K pace (400 m jog) | 19.5 |
+| 28 | 10, last 3 steady | 7: 6 × 600 m at 5K pace (400 m jog) | 17 |
+| 29 | 11 easy | 8.5: 3 × 2 km goal pace (500 m jog) | 19.5 |
 | 30 lighter | 8 easy | Benchmark, 6: 1 easy, then 5 km timed | 14 |
 | *Final block* | | | |
 | 31 | 12 easy | 8.5: 2 × 3 km goal pace (800 m jog) | 20.5 |
-| 32 | 10, last 3 at goal pace | 8.5: 4 × 1.5 km goal pace (400 m jog) | 18.5 |
-| 33 taper | 8 easy | 5.5: 3 × 1 km goal pace (400 m jog) | 13.5 |
+| 32 | 10, last 3 at goal pace | 6: 5 × 600 m at 5K pace (400 m jog) | 16 |
+| 33 taper | 7 easy + strides | 4.5: 2 × 1 km goal pace (400 m jog) | 11.5 |
 | 34 | **10 km time trial — milestone 2: under 60:00** | 3 very easy | 13 |
 
 The 34 weeks are a projection: about 5 months to the first 10 km and about 8 to the timed goal.
+
+### What changed in the coaching review (2026-11-22)
+
+The owner asked for the plan to be gone over "with professional techniques and methods". The distance build-up, the lighter weeks, the benchmarks and the five safety limits were kept. These things changed:
+
+| Change | Method behind it | Where |
+|---|---|---|
+| The easy range now reaches 130% of 10 km pace instead of 125% | Daniels' training intensities, computed from his published equations for a runner at this level: easy 115–137%, threshold 100–101%, interval about 92%. Only the easy range was too narrow; beginners most often err by running easy days too fast | Pace ranges |
+| Strides start in week 3 instead of week 7, and the taper long run carries them | Short relaxed accelerations build running economy and coordination at almost no fatigue cost, which matters most when there are only two runs a week | Thursdays of weeks 3, 5, 6, 7; week 33 |
+| Planned walk breaks in the long runs of weeks 1–4: one minute at each kilometre cue | Run-walk (Galloway): lowers strain while the body adapts to time on feet | Guidance on the session page |
+| Tempo recoveries shorten from 400 m to 200 m between 1 km repeats | Cruise intervals: threshold work is run with short recoveries, about a minute per five minutes of running. Progress comes from density before speed | Weeks 11–19 |
+| Each block of Phase 4 has two goal-pace sessions and one 5K-pace session | A 10 km is limited by threshold first and aerobic power second; a 5K-pace session every third week trains the second without crowding out the first | Weeks 25, 28, 32 |
+| A faster-finish long run is never in the same week as its block's biggest goal-pace session, and no week has more than 40% of its distance at steady effort or harder | Hard-day and easy-day separation, and keeping most running easy. With two runs a week the share of faster running is high by nature, so it is capped | Weeks 28, 29, 32 |
+| The taper is deeper: week 33 is 44% below the peak week, with goal-pace running kept | Taper practice for a 10 km: cut volume by 40–60% over the last one to two weeks and keep intensity | Week 33 |
+| A warm-up routine before every run; a pacing plan for benchmarks and the time trial | An even or slightly negative split is the fastest way to run a time trial | Guidance on the session page |
+
+Tests pin each rule: the stride weeks, the recovery sequence, the make-up of each block, the pairing rule, the 40% cap and the taper depth.
+
+Looked at and left as they were: the Riegel exponent (1.06), the 12 km long-run ceiling, the three-up one-down pattern, and the benchmark distances.
+
+Not changeable by the plan, so stated here: two runs a week is the real limit on how fast the timed goal comes. A third easy session of 20–30 minutes remains the single most effective addition. And if the time trial falls in a hot month, the 60-minute target is harder; the time-trial guidance says to pick the coolest hour.
+
+A plan already saved on a phone is brought up to this revision automatically the next time the app opens (`refreshTemplates`). Sessions already done, skipped, moved in distance by hand or by the coach, or adjusted during a pain pause are left alone.
 
 ### Benchmarks and the finish date
 

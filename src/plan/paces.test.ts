@@ -18,9 +18,9 @@ test('starting predictions match the spec table', () => {
 });
 
 const table: [Feel, string, string, string][] = [
-  ['hard', '7:36-8:16', '6:56-7:16', '6:29-6:44'],
-  ['moderate', '7:07-7:45', '6:30-6:49', '6:04-6:19'],
-  ['comfortable', '6:39-7:14', '6:04-6:22', '5:40-5:54'],
+  ['hard', '7:36-8:35', '6:56-7:16', '6:29-6:44'],
+  ['moderate', '7:07-8:03', '6:30-6:49', '6:04-6:19'],
+  ['comfortable', '6:39-7:31', '6:04-6:22', '5:40-5:54'],
 ];
 test.each(table)("starting paces for %s match the spec to the second", (feel: Feel, easy: string, steady: string, tempo: string) => {
   const z = zonesFromPrediction(startingPrediction(feel), { distanceKm: 10, targetSeconds: 3600 });

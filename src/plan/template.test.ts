@@ -4,12 +4,12 @@ import { isQualitySession } from './sessions';
 import type { SessionTemplate } from '@/domain/types';
 
 const totals = [
-  4.5, 5.5, 6, 5, 7, 7.5, 8, 6.5, 9, 10, 11, 8, 11.5, 13, 13, 11, 13.5, 15, 16, 11, 14, 12, 15, 16.5, 16.5,
-  12, 18.5, 18.5, 19.5, 14, 20.5, 18.5, 13.5, 13,
+  4.5, 5.5, 6, 5, 7, 7.5, 8, 6.5, 9, 10, 11, 8, 11.5, 13, 13, 11, 13.5, 15, 16, 11, 14, 12, 15, 16.5, 16,
+  12, 18.5, 17, 19.5, 14, 20.5, 16, 11.5, 13,
 ];
 const longs = [
   2.5, 3, 3.5, 3, 4, 4.5, 5, 2.5, 5.5, 6, 6.5, 5, 7, 7.5, 8, 5, 8.5, 9, 9.5, 7, 10, 6, 9, 10, 10, 7, 11, 10, 11,
-  8, 12, 10, 8, 10,
+  8, 12, 10, 7, 10,
 ];
 
 const all = (): SessionTemplate[] =>
@@ -71,7 +71,9 @@ test('quality sessions: 1 km warm-up, jogs only between reps, cooldown of at lea
 
 test('quality zones by week', () => {
   const z = (n: number) => PLAN_TEMPLATE[n - 1].short.reps?.zone;
-  expect([z(10), z(11), z(13), z(19), z(23), z(29), z(33)]).toEqual(['steady', 'steady', 'tempo', 'tempo', 'goal', 'fiveK', 'goal']);
+  expect([z(10), z(11), z(13), z(19), z(23), z(25), z(28), z(29), z(32), z(33)]).toEqual([
+    'steady', 'steady', 'tempo', 'tempo', 'goal', 'fiveK', 'fiveK', 'goal', 'fiveK', 'goal',
+  ]);
 });
 
 test('benchmarks and the time trial', () => {
@@ -105,7 +107,9 @@ test('long runs with a faster finish', () => {
 });
 
 test('strides flags', () => {
-  expect(PLAN_TEMPLATE.filter((w) => w.short.strides).map((w) => w.planWeek)).toEqual([7, 9, 12, 20, 26]);
+  // Strides start in week 3 and follow most easy Thursdays; the taper long run carries them too.
+  expect(PLAN_TEMPLATE.filter((w) => w.short.strides).map((w) => w.planWeek)).toEqual([3, 5, 6, 7, 9, 12, 20, 26]);
+  expect(PLAN_TEMPLATE.filter((w) => w.long.strides).map((w) => w.planWeek)).toEqual([33]);
   expect(isQualitySession(PLAN_TEMPLATE[6].short)).toBe(false);
 });
 
@@ -116,4 +120,48 @@ test('BLOCK_B is weeks 27-30 and MAINTENANCE is the four-week cycle', () => {
   expect(MAINTENANCE.map((w) => w.short.reps?.zone ?? w.short.kind)).toEqual(['tempo', 'goal', 'fiveK', 'easy']);
   expect(MAINTENANCE.every((w) => w.phase === 5 && w.block === 'maintenance')).toBe(true);
   expect(MAINTENANCE[3].lighter).toBe(true);
+});
+
+// ───────── The coaching rules of the second revision ─────────
+
+const week = (n: number) => PLAN_TEMPLATE[n - 1];
+const hardKm = (s: SessionTemplate) =>
+  s.segments.filter((g) => g.kind === 'rep' || g.kind === 'finish' || g.kind === 'timed').reduce((a, g) => a + g.distanceM, 0) / 1000;
+
+test('tempo recoveries never lengthen from one tempo session to the next of the same repeat length', () => {
+  const tempo = PLAN_TEMPLATE.map((w) => w.short.reps).filter((r) => r?.zone === 'tempo');
+  const oneKm = tempo.filter((r) => r!.distanceM === 1000).map((r) => r!.jogM);
+  expect(oneKm).toEqual([400, 300, 200, 200]);
+});
+
+test('each Phase 4 block has two goal-pace sessions and one 5K-pace session', () => {
+  const zones = (from: number, to: number) => PLAN_TEMPLATE.slice(from - 1, to).map((w) => w.short.reps?.zone).filter(Boolean);
+  expect(zones(23, 26).sort()).toEqual(['fiveK', 'goal', 'goal']);
+  expect(zones(27, 30).sort()).toEqual(['fiveK', 'goal', 'goal']);
+});
+
+test('a faster-finish long run is never paired with the biggest goal-pace session of its block', () => {
+  for (const [from, to] of [[23, 26], [27, 30], [31, 33]]) {
+    const block = PLAN_TEMPLATE.slice(from - 1, to);
+    const biggest = Math.max(...block.map((w) => (w.short.reps?.zone === 'goal' ? hardKm(w.short) : 0)));
+    for (const w of block) {
+      if (w.long.fastFinish) expect(w.short.reps?.zone === 'goal' && hardKm(w.short) === biggest).toBe(false);
+    }
+  }
+});
+
+test('no week has more than 40% of its distance at steady effort or harder', () => {
+  for (const w of PLAN_TEMPLATE.slice(0, 33)) {
+    if (w.short.kind === 'benchmark') continue;
+    const share = (hardKm(w.long) + hardKm(w.short)) / (w.long.totalKm + w.short.totalKm);
+    expect(share).toBeLessThanOrEqual(0.4);
+  }
+});
+
+test('the taper week is 40 to 60% below the peak week and keeps goal-pace running', () => {
+  const peak = Math.max(...PLAN_TEMPLATE.map((w) => w.long.totalKm + w.short.totalKm));
+  const taper = week(33).long.totalKm + week(33).short.totalKm;
+  expect(1 - taper / peak).toBeGreaterThanOrEqual(0.4);
+  expect(1 - taper / peak).toBeLessThanOrEqual(0.6);
+  expect(week(33).short.reps?.zone).toBe('goal');
 });

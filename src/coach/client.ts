@@ -17,8 +17,27 @@ import type { ChatMessage, CoachEvent, Lang, PlanState } from '@/domain/types';
 
 import { describeAction, FUNCTION_DECLARATIONS, parseFunctionCall } from './actions';
 
-/** Newest stable Flash model that the pricing page lists with a free tier. */
-export const DEFAULT_MODEL = 'gemini-3.8-flash';
+/**
+ * The strongest model with a free tier, checked on aistudio.google.com/docs/pricing
+ * and /docs/models on 2026-12-06: gemini-4-hydrogen (released 2026-11-12, function
+ * calling supported). Gemini 4 Carbon, Neon and Argon and every Pro model are paid only.
+ */
+export const DEFAULT_MODEL = 'gemini-4-hydrogen';
+/** The default before 2026-12-06. A saved setting equal to this is upgraded to DEFAULT_MODEL. */
+export const PREVIOUS_DEFAULT = 'gemini-3.8-flash';
+/**
+ * When the default model is out of free quota (429) or not available to this key (404),
+ * the coach steps down this list, strongest first. Flash-Lite has the most free requests.
+ */
+export const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
+/** Kept for older imports: the last step of the fallback list. */
+export const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+
+/** The model to use for a saved setting: empty or the previous default means the current default. */
+export function chosenModel(saved: string | null | undefined): string {
+  const m = (saved ?? '').replace(/^models\//, '').trim();
+  return !m || m === PREVIOUS_DEFAULT ? DEFAULT_MODEL : m;
+}
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_HISTORY = 20;
@@ -61,6 +80,7 @@ const MSG = {
     quota: 'The free quota is used up or you are sending too many requests. Wait a little and try again.',
     offline: 'No connection. Check your internet and try again.',
     model: 'Google does not know this model name. Change the model in Settings.',
+    request: 'Google could not accept the request.',
     http: 'The coach service had a problem. Try again in a moment.',
     unreadable: 'The coach suggested a change that could not be read, so it was ignored.',
     blocked: 'The coach could not answer that.',
@@ -71,11 +91,54 @@ const MSG = {
     quota: 'המכסה החינמית נגמרה או ששלחת יותר מדי בקשות. המתן מעט ונסה שוב.',
     offline: 'אין חיבור. בדוק את האינטרנט ונסה שוב.',
     model: 'גוגל לא מכירה את שם המודל הזה. אפשר לשנות את המודל בהגדרות.',
+    request: 'גוגל לא קיבלה את הבקשה.',
     http: 'לשירות המאמן הייתה תקלה. נסה שוב בעוד רגע.',
     unreadable: 'המאמן הציע שינוי שאי אפשר היה לקרוא, ולכן הוא לא נלקח בחשבון.',
     blocked: 'המאמן לא יכול היה לענות על זה.',
   },
 };
+
+type Messages = (typeof MSG)['en'];
+
+/**
+ * A friendly message for a failed HTTP response, with Google's own wording
+ * appended so the real cause is visible. The key is scrubbed from anything shown.
+ */
+export async function describeHttpError(
+  res: { status: number; text?: () => Promise<string> },
+  apiKey: string,
+  m: Messages,
+): Promise<string> {
+  let detail = '';
+  try {
+    const raw = res.text ? await res.text() : '';
+    try {
+      const j = JSON.parse(raw);
+      detail = String(j?.error?.message ?? j?.[0]?.error?.message ?? '');
+    } catch {
+      detail = raw;
+    }
+  } catch {
+    detail = '';
+  }
+  detail = detail.replace(/\s+/g, ' ').trim().slice(0, 240);
+  if (apiKey) detail = detail.split(apiKey).join('•••');
+  const s = res.status;
+  const keyProblem = /api key|api_key|apikey|credential/i.test(detail);
+  const base =
+    s === 401 || (s === 400 && (keyProblem || !detail))
+      ? m.key
+      : s === 400
+        ? m.request
+        : s === 403
+          ? m.forbidden
+          : s === 429
+            ? m.quota
+            : s === 404
+              ? m.model
+              : m.http;
+  return detail ? `${base} (${s}: ${detail})` : `${base} (${s})`;
+}
 
 function isAbort(e: unknown): boolean {
   return typeof e === 'object' && e !== null && (e as { name?: string }).name === 'AbortError';
@@ -94,7 +157,7 @@ export async function* sendToCoach(a: {
   const { apiKey, system, history, state, lang, signal } = a;
   const m = MSG[lang] ?? MSG.en;
   const doFetch = a.fetchImpl ?? fetch;
-  const model = encodeURIComponent(a.model.replace(/^models\//, ''));
+  const model = a.model.replace(/^models\//, '').trim() || DEFAULT_MODEL;
 
   if (signal?.aborted) return;
 
@@ -104,14 +167,28 @@ export async function* sendToCoach(a: {
     tools: [{ functionDeclarations: FUNCTION_DECLARATIONS }],
   };
 
-  let res: Awaited<ReturnType<typeof fetch>>;
-  try {
-    res = await doFetch(`${ENDPOINT}/${model}:streamGenerateContent?alt=sse`, {
+  const post = (name: string) =>
+    doFetch(`${ENDPOINT}/${encodeURIComponent(name)}:streamGenerateContent?alt=sse`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey.trim() },
       body: JSON.stringify(body),
       signal,
     });
+
+  let res: Awaited<ReturnType<typeof fetch>>;
+  try {
+    res = await post(model);
+    // Out of free quota, or the default not open to this key: step down the list.
+    // A model the owner typed in Settings is only stepped down on quota, never on 404,
+    // so a typo still shows "unknown model".
+    const ladder = FALLBACK_MODELS.filter((m) => m !== model);
+    for (const next of ladder) {
+      if (res.ok) break;
+      const stepDown = res.status === 429 || (res.status === 404 && model === DEFAULT_MODEL);
+      if (!stepDown) break;
+      const retry = await post(next);
+      if (retry.ok || retry.status !== 404) res = retry;
+    }
   } catch (e) {
     if (isAbort(e) || signal?.aborted) return;
     yield { type: 'error', message: m.offline };
@@ -119,11 +196,7 @@ export async function* sendToCoach(a: {
   }
 
   if (!res.ok) {
-    const s = res.status;
-    yield {
-      type: 'error',
-      message: s === 400 ? m.key : s === 401 || s === 403 ? (s === 401 ? m.key : m.forbidden) : s === 429 ? m.quota : s === 404 ? m.model : m.http,
-    };
+    yield { type: 'error', message: await describeHttpError(res, apiKey, m) };
     return;
   }
 
@@ -199,4 +272,29 @@ export async function* sendToCoach(a: {
   }
 
   yield { type: 'done' };
+}
+
+/**
+ * Checks a key and model without using any generation quota: models.get answers
+ * 200 when the key is valid and the model exists.
+ */
+export async function testKey(a: {
+  apiKey: string;
+  model: string;
+  lang: Lang;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true } | { ok: false; message: string }> {
+  const m = MSG[a.lang] ?? MSG.en;
+  const doFetch = a.fetchImpl ?? fetch;
+  const model = a.model.replace(/^models\//, '').trim() || DEFAULT_MODEL;
+  try {
+    const res = await doFetch(`${ENDPOINT}/${encodeURIComponent(model)}`, {
+      method: 'GET',
+      headers: { 'x-goog-api-key': a.apiKey.trim() },
+    });
+    if (res.ok) return { ok: true };
+    return { ok: false, message: await describeHttpError(res, a.apiKey.trim(), m) };
+  } catch {
+    return { ok: false, message: m.offline };
+  }
 }

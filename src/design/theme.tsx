@@ -15,12 +15,13 @@ interface Theme {
 
 const ThemeContext = createContext<Theme | null>(null);
 
-export function ThemeProvider({ lang, children }: { lang: Lang; children: React.ReactNode }) {
+export function ThemeProvider({ lang, force, children }: { lang: Lang; force?: 'dark' | 'light'; children: React.ReactNode }) {
   const scheme = useColorScheme();
   const value = useMemo<Theme>(() => {
-    const dark = scheme !== 'light';
+    // `force` pins a screen that sits on the dark hero to the dark palette in both themes.
+    const dark = force ? force === 'dark' : scheme !== 'light';
     return { c: dark ? palettes.dark : palettes.light, dark, lang, rtl: lang === 'he', font: textFonts[lang] };
-  }, [scheme, lang]);
+  }, [scheme, lang, force]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

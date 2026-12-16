@@ -21,7 +21,8 @@ export function zonesFromPrediction(predicted10kSeconds: number, goal: Goal): Pa
   const goalPace = goal.targetSeconds / goal.distanceKm; // 360 s/km for 60:00
   return {
     predicted10kSeconds,
-    easy: range(p, 1.15, 1.25),
+    // Daniels' easy range runs from about 115% to 137% of 10 km pace; the slow end is capped at 130%.
+    easy: range(p, 1.15, 1.3),
     steady: range(p, 1.05, 1.1),
     tempo: range(p, 0.98, 1.02),
     goal: { fast: Math.round(goalPace - 5), slow: Math.round(goalPace) },

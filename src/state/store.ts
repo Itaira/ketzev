@@ -20,7 +20,7 @@ import type {
   RunPoint,
   RunRecord,
 } from '@/domain/types';
-import { advance, applyAction, createPlan, recordRun, resumeAfterPain, toISODate, undo } from '@/plan';
+import { advance, applyAction, createPlan, PLAN_TEMPLATE_VERSION, recordRun, refreshTemplates, resumeAfterPain, toISODate, undo } from '@/plan';
 import * as db from '@/storage/db';
 
 const KEY_NAME = 'gemini_api_key';
@@ -32,6 +32,8 @@ export interface Settings {
   calendarId: string | null;
   remindersEnabled: boolean;
   coachNoteSeen: boolean;
+  /** Which revision of the authored plan the saved plan was last brought up to. */
+  planTemplateVersion: number;
 }
 
 export interface AppState {
@@ -68,6 +70,8 @@ const defaultSettings: Settings = {
   calendarId: null,
   remindersEnabled: false,
   coachNoteSeen: false,
+  // An install from before versions existed has no value saved, and so reads as 1.
+  planTemplateVersion: 1,
 };
 
 let state: AppState = {
@@ -129,7 +133,14 @@ export const actions = {
     const runs = db.loadRuns();
     const today = toISODate(new Date());
     let plan = db.getDoc<PlanState>('plan');
+    let upToDate = settings;
     if (plan) {
+      // Pick up a revised authored plan without losing anything already done or changed.
+      if (settings.planTemplateVersion !== PLAN_TEMPLATE_VERSION) {
+        plan = refreshTemplates(plan, today);
+        upToDate = { ...settings, planTemplateVersion: PLAN_TEMPLATE_VERSION };
+        db.setDoc('settings', upToDate);
+      }
       plan = advance(plan, today, runs);
       persistPlan(plan);
     }
@@ -139,7 +150,7 @@ export const actions = {
     } catch {
       hasKey = false;
     }
-    set({ ready: true, profile, goal, settings, runs, plan, chat: db.loadChat(), savedRecipes: db.loadRecipes(), hasKey, today });
+    set({ ready: true, profile, goal, settings: upToDate, runs, plan, chat: db.loadChat(), savedRecipes: db.loadRecipes(), hasKey, today });
   },
 
   /** Call when the app returns to the foreground. */
@@ -158,7 +169,7 @@ export const actions = {
       profile: { feel: profile.feel, longDay: profile.longDay, shortDay: profile.shortDay },
       goal: state.goal,
     });
-    const settings = { ...state.settings, onboarded: true };
+    const settings = { ...state.settings, onboarded: true, planTemplateVersion: PLAN_TEMPLATE_VERSION };
     db.setDoc('profile', profile);
     db.setDoc('goal', state.goal);
     db.setDoc('settings', settings);

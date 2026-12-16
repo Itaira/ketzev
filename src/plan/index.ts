@@ -8,3 +8,4 @@ export { validate } from './validate';
 export { projection } from './projection';
 export { weekOf, sessionsOn, nextSession } from './queries';
 export { addDays, toISODate } from './dates';
+export { refreshTemplates, PLAN_TEMPLATE_VERSION } from './refresh';

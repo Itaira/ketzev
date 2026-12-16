@@ -22,5 +22,17 @@ export async function beginRun(sessionId?: string) {
     ]);
     return;
   }
+  // A run started from a sheet (the session page) must not open inside that sheet.
+  if (router.canDismiss()) router.dismissAll();
   router.push(sessionId ? { pathname: '/live', params: { sessionId } } : '/live');
+}
+
+/**
+ * Back to the tabs from wherever a flow ended. Screens that sit on top of the
+ * tabs are dismissed rather than replaced: replacing from inside a sheet makes
+ * the navigator stack the tabs as another sheet, which crashes on iOS.
+ */
+export function goHome() {
+  if (router.canDismiss()) router.dismissAll();
+  else router.replace('/');
 }

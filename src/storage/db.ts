@@ -21,6 +21,12 @@ function open(): SQLiteDatabase {
     CREATE TABLE IF NOT EXISTS chat (id TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL, json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS recipes (id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);
   `);
+  // Altitude was added after the first version; older databases gain the column here.
+  try {
+    db.execSync('ALTER TABLE points ADD COLUMN alt REAL');
+  } catch {
+    // The column is already there.
+  }
   return db;
 }
 
@@ -50,7 +56,7 @@ export function saveRun(run: RunRecord, points: RunPoint[]): void {
     d.runSync('INSERT OR REPLACE INTO runs (id, started_at, json) VALUES (?, ?, ?)', run.id, run.startedAt, JSON.stringify(run));
     d.runSync('DELETE FROM points WHERE run_id = ?', run.id);
     for (const p of points) {
-      d.runSync('INSERT INTO points (run_id, t, lat, lon, acc) VALUES (?, ?, ?, ?, ?)', run.id, p.t, p.lat, p.lon, p.acc);
+      d.runSync('INSERT INTO points (run_id, t, lat, lon, acc, alt) VALUES (?, ?, ?, ?, ?, ?)', run.id, p.t, p.lat, p.lon, p.acc, p.alt ?? null);
     }
   });
 }
@@ -68,7 +74,9 @@ export function deleteRun(id: string): void {
 }
 
 export function loadPoints(runId: string): RunPoint[] {
-  return open().getAllSync<RunPoint>('SELECT t, lat, lon, acc FROM points WHERE run_id = ? ORDER BY t ASC', runId);
+  return open()
+    .getAllSync<Omit<RunPoint, 'alt'> & { alt: number | null }>('SELECT t, lat, lon, acc, alt FROM points WHERE run_id = ? ORDER BY t ASC', runId)
+    .map(({ alt, ...p }) => (alt == null ? p : { ...p, alt }));
 }
 
 export function loadChat(): ChatMessage[] {
@@ -114,7 +122,7 @@ export function exportAll(): Record<string, unknown> {
     exportedAt: new Date().toISOString(),
     kv,
     runs: loadRuns(),
-    points: d.getAllSync('SELECT run_id, t, lat, lon, acc FROM points ORDER BY run_id, t'),
+    points: d.getAllSync('SELECT run_id, t, lat, lon, acc, alt FROM points ORDER BY run_id, t'),
     chat: loadChat(),
     recipes: loadRecipes(),
   };

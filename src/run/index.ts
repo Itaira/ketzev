@@ -2,6 +2,7 @@
  * Run recorder: pure maths and a pure reducer. No phone APIs. The caller feeds it
  * GPS fixes and clock ticks and speaks the cues it returns.
  */
+import { elevationStats } from './elevation';
 import type { Cue, RecorderEvent, RecorderState, RunPoint, RunRecord, Split } from '@/domain/types';
 
 const MAX_ACCURACY_M = 30;
@@ -306,6 +307,11 @@ export function toRunRecord(
     splits: state.splits.map((s) => ({ ...s })),
   };
   if (meta.sessionId !== undefined) rec.sessionId = meta.sessionId;
+  const climb = elevationStats(state.points);
+  if (climb) {
+    rec.ascentM = climb.ascentM;
+    rec.descentM = climb.descentM;
+  }
   const timedSeg = state.segments.find((s) => s.kind === 'timed');
   if (timedSeg && state.timedDistanceM >= timedSeg.distanceM - 0.001) {
     rec.timed = { distanceKm: timedSeg.distanceM / 1000, seconds: Math.round(state.timedMs / 1000) };
@@ -313,4 +319,6 @@ export function toRunRecord(
   return rec;
 }
 
+export { elevationByKm, elevationProfile, elevationStats, type ElevationSample, type ElevationStats } from './elevation';
+export { kmStats, type KmStat } from './kmStats';
 export type { Cue };

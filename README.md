@@ -1,56 +1,43 @@
-# Welcome to your Expo app 👋
+# Ketzev
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+An iPhone running coach that takes you from your first runs to 10 km in under an hour. It combines a week-by-week plan, a GPS run tracker, guidance on what to eat around training, and an AI coach that can suggest changes to the plan. The app works in English and Hebrew.
 
-## Get started
+<p align="center">
+  <img src=".github/readme/plan-run.jpg" alt="The 34-week plan, a session's details and the run screen" width="100%">
+</p>
 
-1. Install dependencies
+## What it does
 
-   ```bash
-   npm install
-   ```
+- **A 34-week plan in two stages:** first 10 km by week 21, then 10 km under 60:00 by week 34. Two runs a week (a long one on Sunday, a shorter one on Thursday) and an optional strength or bonus day.
+- **Every session explained:** the target distance and pace range, how the session is structured, and why it's in the plan that week. Sessions can be moved, skipped or marked done.
+- **Live GPS tracking** with pace against the target range, spoken cues (music dips under them), kilometre splits, elevation and a route map. After the run you log effort, pain and a note.
+- **Progress:** personal records, pace trends, a twelve-week volume chart and milestones such as your first 5 km and your first full week.
+- **Fuel:** what to eat before a run, for recovery and on rest days, with simple recipes.
+- **Strength:** a guided 12-minute routine.
+- **Coach:** chat with Gemini about your training. It can propose a change to the plan, but nothing changes until you confirm.
+- **Calendar and reminders** for upcoming sessions.
 
-2. Start the app
+<p align="center">
+  <img src=".github/readme/stats-fuel.jpg" alt="Kilometre splits, progress and milestones, and the Fuel tab" width="100%">
+</p>
 
-   ```bash
-   npx expo start
-   ```
+## How it's built
 
-In the output, you'll find options to open the app in a
+- **The plan is data, and the coach is checked by code.** The base plan was written ahead of time and ships with the app. When the coach suggests a change, a rules engine checks it against five safety limits before you can accept it: the long run grows by at most 1 km over the previous four weeks, there are no back-to-back run days, at most one hard session a week, no more than four building weeks in a row, and a cap on bonus runs. Safety doesn't depend on the model behaving.
+- **Run tracking is a pure reducer.** `reduceRecorder(state, event)` turns GPS fixes and clock ticks into distance, moving time, pace, splits and cues. That makes the hardest part of the app unit-testable without a phone. The device code only feeds it location updates and plays the cues.
+- **No back end.** Everything is stored on the phone in SQLite. The only network call is to Gemini, with the user's own free API key, and height and weight are shared with the coach only if you switch that on.
+- **Design.** Three directions were mocked up, compared with 13 current running and fitness apps, and narrowed down. The current branch moves the interface to Apple's Liquid Glass style.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Tech
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+TypeScript · React Native 0.88 · Expo SDK 58 (Expo Router, expo-location, expo-maps, expo-sqlite, expo-notifications, expo-calendar) · React Native Skia · Gemini API · i18n (English / Hebrew, right-to-left) · Jest
 
-## Get a fresh project
-
-When you're ready, run:
+## Run it
 
 ```bash
-npm run reset-project
+npm install
+npx expo run:ios        # needs Xcode; builds a development client for the iOS Simulator
+npm test
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Status: the app runs in the iOS Simulator and has been installed on an iPhone for testing. The Liquid Glass redesign is in progress. Documentation starts at [docs/main.md](docs/main.md).

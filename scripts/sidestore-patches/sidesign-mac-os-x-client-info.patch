@@ -1,0 +1,73 @@
+diff --git a/Sources/Anisette/AnisetteDataManager.swift b/Sources/Anisette/AnisetteDataManager.swift
+index 8c64485..076e4a1 100644
+--- a/Sources/Anisette/AnisetteDataManager.swift
++++ b/Sources/Anisette/AnisetteDataManager.swift
+@@ -433,7 +433,7 @@ public final class AnisetteDataManager: @unchecked Sendable {
+             }
+         }
+ 
+-        let clientInfo = headers?.clientInfo ?? Constants.Anisette.defaultClientInfo
++        let clientInfo = (headers?.clientInfo ?? Constants.Anisette.defaultClientInfo).replacingOccurrences(of: "<macOS;", with: "<Mac OS X;")  // local patch, see AnisetteData.requestClientInfo
+         let client = try await getClient(for: resolvedMode, clientInfo: clientInfo)
+ 
+         do {
+diff --git a/Sources/DeveloperPortal/Authentication.swift b/Sources/DeveloperPortal/Authentication.swift
+index 0b8e0f2..ede262f 100644
+--- a/Sources/DeveloperPortal/Authentication.swift
++++ b/Sources/DeveloperPortal/Authentication.swift
+@@ -319,7 +319,7 @@ public extension DeveloperPortal {
+ 
+         let headers: [String: String] = [
+             "Content-Type": "text/x-xml-plist",
+-            "X-MMe-Client-Info": anisetteData.clientInfo,
++            "X-MMe-Client-Info": anisetteData.requestClientInfo,
+             "Accept": "*/*",
+             "User-Agent": h.grandSlam.userAgent,
+             "Connection": "close"
+@@ -911,7 +911,7 @@ public extension DeveloperPortal {
+             "X-Apple-I-MD": a.oneTimePassword,
+             "X-Apple-I-MD-M": a.machineID,
+             "X-Mme-Device-Id": a.deviceID,
+-            "X-MMe-Client-Info": a.clientInfo,
++            "X-MMe-Client-Info": a.requestClientInfo,
+             "X-Apple-I-MD-LU": a.localUserID,
+             "X-Apple-I-MD-RINFO": a.routingInfo,
+             "X-Apple-I-SRL-NO": a.serialNumber,
+diff --git a/Sources/DeveloperPortal/DeveloperPortalAPI.swift b/Sources/DeveloperPortal/DeveloperPortalAPI.swift
+index dfea7cc..8e32dfb 100644
+--- a/Sources/DeveloperPortal/DeveloperPortalAPI.swift
++++ b/Sources/DeveloperPortal/DeveloperPortalAPI.swift
+@@ -327,7 +327,7 @@ public final class DeveloperPortal: DeveloperPortalAPI, Sendable {
+             "X-Apple-I-MD-LU": a.localUserID,
+             "X-Apple-I-MD-RINFO": a.routingInfo,
+             "X-Mme-Device-Id": a.deviceID,
+-            "X-MMe-Client-Info": a.clientInfo,
++            "X-MMe-Client-Info": a.requestClientInfo,
+             "X-Apple-I-Client-Time": a.clientTime,
+             "X-Apple-Locale": a.locale,
+             "X-Apple-I-Locale": a.locale,
+@@ -438,7 +438,7 @@ public final class DeveloperPortal: DeveloperPortalAPI, Sendable {
+             headers["X-Apple-I-MD-LU"] = a.localUserID
+             headers["X-Apple-I-MD-RINFO"] = a.routingInfo
+             headers["X-Mme-Device-Id"] = a.deviceID
+-            headers["X-MMe-Client-Info"] = a.clientInfo
++            headers["X-MMe-Client-Info"] = a.requestClientInfo
+             headers["X-Apple-I-Client-Time"] = a.clientTime
+             headers["X-Apple-Locale"] = a.locale
+             headers["X-Apple-I-Locale"] = a.locale
+diff --git a/Sources/Models/AnisetteData.swift b/Sources/Models/AnisetteData.swift
+index 298eed2..ce931f4 100644
+--- a/Sources/Models/AnisetteData.swift
++++ b/Sources/Models/AnisetteData.swift
+@@ -79,3 +79,11 @@ public struct AnisetteData: Sendable, Codable, Equatable, Hashable {
+         }
+     }
+ }
++
++public extension AnisetteData {
++    /// Value sent as X-MMe-Client-Info. Since 2026-11-20 Apple's GSA edge answers HTTP 503 when the
++    /// OS label is "macOS;" and accepts "Mac OS X;" (SideStore issue #1745). Local patch.
++    var requestClientInfo: String {
++        clientInfo.replacingOccurrences(of: "<macOS;", with: "<Mac OS X;")
++    }
++}

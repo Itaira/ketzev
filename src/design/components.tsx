@@ -2,11 +2,12 @@ import * as Haptics from 'expo-haptics';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import React from 'react';
 import { Pressable, ScrollView, View, type ViewStyle, type StyleProp } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlassCard } from './glass';
 import { Figure, Txt, useTheme } from './theme';
-import { motion, radius, space } from './tokens';
+import { glass, motion, space } from './tokens';
 
 /** Full-screen container with the theme background and safe-area padding. */
 export function Screen({
@@ -38,13 +39,12 @@ export function Screen({
   );
 }
 
-/** A squared surface. Separation is by tone, never by shadow. */
-export function Block({ children, style, raised }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; raised?: boolean }) {
-  const { c } = useTheme();
+/** A card of frosted glass: white in light mode, dark grey in dark mode. */
+export function Block({ children, style, onMap }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; raised?: boolean; onMap?: boolean }) {
   return (
-    <View style={[{ backgroundColor: raised ? c.surfaceRaised : c.surface, borderRadius: radius.block, padding: space.lg }, style]}>
+    <GlassCard style={style} onMap={onMap}>
       {children}
-    </View>
+    </GlassCard>
   );
 }
 
@@ -53,25 +53,26 @@ export function Divider({ style }: { style?: StyleProp<ViewStyle> }) {
   return <View style={[{ height: 1, backgroundColor: c.hairline }, style]} />;
 }
 
-/** Small capitals-free label above a value. */
+/** A short label above a value, in sentence case. */
 export function Label({ children, color }: { children: React.ReactNode; color?: string }) {
   return (
-    <Txt variant="micro" muted={!color} color={color} style={{ textTransform: 'uppercase' }}>
+    <Txt variant="label" muted={!color} color={color} style={{ fontWeight: '600' }}>
       {children}
     </Txt>
   );
 }
 
-function usePressScale(to = 0.96) {
-  const scale = useSharedValue(1);
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+/** Pressed controls dim, as iOS controls do. No bounce. */
+function usePressScale(_to = 1) {
+  const dim = useSharedValue(1);
+  const style = useAnimatedStyle(() => ({ opacity: dim.value }));
   return {
     style,
     onPressIn: () => {
-      scale.set(withSpring(to, motion.spring));
+      dim.set(withTiming(motion.pressedOpacity, { duration: 80 }));
     },
     onPressOut: () => {
-      scale.set(withSpring(1, motion.spring));
+      dim.set(withTiming(1, { duration: 160 }));
     },
   };
 }
@@ -100,14 +101,16 @@ export function StartButton({ label, onPress, size = 112, disabled }: { label: s
             width: size,
             height: size,
             borderRadius: size / 2,
-            backgroundColor: c.signalFill,
+            backgroundColor: glass.pill,
+            borderWidth: 1,
+            borderColor: glass.pillEdge,
             alignItems: 'center',
             justifyContent: 'center',
             opacity: disabled ? 0.4 : 1,
           },
           press.style,
         ]}>
-        <Txt style={{ fontFamily: font.heading, fontSize: size * 0.17, letterSpacing: 1 }} color={c.onSignal}>
+        <Txt style={{ fontFamily: font.strong, fontSize: size * 0.17 }} color={c.onSignal}>
           {label}
         </Txt>
       </Animated.View>
@@ -131,9 +134,9 @@ export function Button({
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { c } = useTheme();
+  const { c, dark } = useTheme();
   const press = usePressScale();
-  const bg = kind === 'signal' ? c.signalFill : kind === 'solid' ? c.text : 'transparent';
+  const bg = kind === 'signal' ? (dark ? glass.pill : glass.pillLight) : kind === 'solid' ? c.text : c.surfaceRaised;
   const fg = kind === 'signal' ? c.onSignal : kind === 'solid' ? c.background : c.text;
   return (
     <Pressable
@@ -151,10 +154,11 @@ export function Button({
           {
             minHeight: 48,
             paddingHorizontal: space.lg,
-            borderRadius: radius.control,
+            borderRadius: 24,
+            borderCurve: 'continuous',
             backgroundColor: bg,
-            borderWidth: kind === 'quiet' ? 1 : 0,
-            borderColor: c.hairline,
+            borderWidth: kind === 'signal' ? 1 : 0,
+            borderColor: glass.pillEdge,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
@@ -201,15 +205,13 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
         onPress();
       }}
       style={{
-        minHeight: 40,
-        paddingHorizontal: space.md,
-        borderRadius: radius.control,
+        minHeight: 38,
+        paddingHorizontal: 14,
+        borderRadius: 19,
         justifyContent: 'center',
-        backgroundColor: selected ? c.text : 'transparent',
-        borderWidth: 1,
-        borderColor: selected ? c.text : c.hairline,
+        backgroundColor: selected ? c.signalFill : c.surfaceRaised,
       }}>
-      <Txt variant="label" color={selected ? c.background : c.text}>
+      <Txt variant="label" color={selected ? c.onSignal : c.text}>
         {label}
       </Txt>
     </Pressable>
@@ -243,10 +245,46 @@ export function Row({ children, style }: { children: React.ReactNode; style?: St
 export function Header({ title, right }: { title: string; right?: React.ReactNode }) {
   return (
     <Row style={{ justifyContent: 'space-between', marginBottom: space.lg, minHeight: 44 }}>
-      <Txt variant="label" muted style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
+      <Txt variant="title" style={{ fontSize: 32, lineHeight: 38, flexShrink: 1 }}>
         {title}
       </Txt>
       {right}
     </Row>
+  );
+}
+
+/** Two or three choices side by side, one always selected. */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { c, dark } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', padding: 3, gap: 3, borderRadius: 22, borderCurve: 'continuous', backgroundColor: c.surfaceRaised }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            onPress={() => {
+              if (on) return;
+              Haptics.selectionAsync();
+              onChange(o.value);
+            }}
+            style={{ flex: 1, minHeight: 40, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? (dark ? 'rgba(255,255,255,0.16)' : '#FFFFFF') : 'transparent' }}>
+            <Txt variant="bodyStrong" color={on ? c.text : c.muted}>
+              {o.label}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }

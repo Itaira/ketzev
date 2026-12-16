@@ -72,3 +72,21 @@ Where the owner gave no input, directions lean on the research and mark the choi
 - The main action: starting today's run.
 - Used outdoors, in the evening, while moving, often at a glance.
 - Distribution: TestFlight.
+
+## Liquid Glass rework (2026-12-05)
+
+The owner asked for a third pass on the look, after living with the second ("Signal", immersive):
+
+> "I want a rework on the design, its good but i want it to feel cleaner, with transparent panels, liquid glass like apple style. Keep the blue theme its good."
+
+> "I still want it animated, interactive and heavily designed."
+
+> "show me the final results before changing to them"
+
+Reference given: a Mobbin screen of an iOS timer app (dark, a frosted glass sheet rising over blurred content, an art tile, a − / value / + stepper in glass pills, a glass row with a chevron, and a "Hold to Start" pill with coloured light inside it).
+
+What this sets:
+
+- **Keep:** the blue identity (cobalt `#2B50F0`), the effort colour ramp, Archivo figures, the run as the centre, the motion level ("animated, interactive, heavily designed" — see the memory note that flat, minimal UI was rejected as plain).
+- **Change:** "cleaner" and "transparent panels": solid ink cards become glass; fewer hard edges and dividers; more air.
+- **Process:** three clickable mockups first; no app code changes until the owner picks. Mockups: [Liquid Glass directions canvas](https://claude.ai/artifact/SPz9vShkpaUrSpzK1W8SRf). Directions: [glass directions](directions/glass.md). Research: [liquid glass research](research/liquid-glass.md).
